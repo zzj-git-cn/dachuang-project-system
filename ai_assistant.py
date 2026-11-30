@@ -53,8 +53,8 @@ CLOUD_TIMEOUT = 12.0
 OLLAMA_TIMEOUT = 15.0
 
 PRESETS = {
-    "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat"),
-    "dashscope": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
+    "deepseek": {"base": "https://api.deepseek.com/v1", "model": "deepseek-chat"},
+    "dashscope": {"base": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus"},
 }
 
 

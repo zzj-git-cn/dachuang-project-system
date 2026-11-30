@@ -46,11 +46,11 @@
         </div>
         <div class="preset-row">
           <button class="btn btn-sm btn-outline" type="button"
-                  data-preset-base="https://api.deepseek.com/v1" data-preset-model="deepseek-chat">
+                  data-preset-base="{{ presets.deepseek.base }}" data-preset-model="{{ presets.deepseek.model }}">
             一键填入 DeepSeek 官方地址
           </button>
           <button class="btn btn-sm btn-outline" type="button"
-                  data-preset-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-preset-model="qwen-plus">
+                  data-preset-base="{{ presets.dashscope.base }}" data-preset-model="{{ presets.dashscope.model }}">
             一键填入阿里百炼地址
           </button>
         </div>
@@ -58,7 +58,7 @@
         <label class="field">
           <span class="field-label">API Base URL <em>留空表示不启用云端</em></span>
           <input class="input" type="text" name="ai_api_base" id="ai_api_base"
-                 value="{{ settings.ai_api_base }}" placeholder="https://api.deepseek.com/v1">
+                 value="{{ settings.ai_api_base }}" placeholder="{{ presets.deepseek.base }}">
         </label>
         <div class="form-grid">
           <label class="field">
@@ -87,7 +87,7 @@
           <label class="field">
             <span class="field-label">Ollama Base URL</span>
             <input class="input" type="text" name="ollama_base"
-                   value="{{ settings.ollama_base }}" placeholder="http://127.0.0.1:11434/v1">
+                   value="{{ settings.ollama_base }}" placeholder="{{ settings.ollama_base }}">
           </label>
           <label class="field">
             <span class="field-label">本地模型名</span>
