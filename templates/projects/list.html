@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}项目列表 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{{ '全部项目' if current_user.role != 'student' else '我的项目' }}</h1>
+    <p class="page-sub">
+      {% if current_user.role == 'student' %}
+        这里只显示你负责或已成功加入的项目
+      {% else %}
+        可按状态、类型与关键词筛选全校申报项目
+      {% endif %}
+    </p>
+  </div>
+  {% if current_user.role == 'student' %}
+  <a class="btn btn-primary" href="{{ url_for('projects.new_project') }}">＋ 新建项目申报</a>
+  {% endif %}
+</div>
+
+<div class="chips-row">
+  <span class="stat-pill"><strong>{{ summary.total }}</strong> 项目总数</span>
+  <span class="stat-pill"><strong>{{ summary.pending }}</strong> 待评审</span>
+  <span class="stat-pill"><strong>{{ summary.approved }}</strong> 已立项</span>
+  <span class="stat-pill"><strong>{{ summary.draft }}</strong> 草稿 / 退回</span>
+</div>
+
+<div class="card">
+  <form method="get" action="{{ url_for('projects.project_list') }}" class="filter-bar">
+    <select class="input input-sm" name="status">
+      <option value="">全部状态</option>
+      {% for key, label in status_labels.items() %}
+      <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select class="input input-sm" name="category">
+      <option value="">全部类型</option>
+      {% for c in categories %}
+      <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <input class="input input-sm" type="text" name="q" value="{{ keyword }}" placeholder="搜索项目名称 / 负责人">
+    <button class="btn btn-sm btn-outline" type="submit">筛选</button>
+    {% if status or category or keyword %}
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('projects.project_list') }}">重置</a>
+    {% endif %}
+  </form>
+
+  {% if projects %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>项目名称</th>
+          <th>类型</th>
+          <th>负责人</th>
+          <th>状态</th>
+          <th class="num">申请经费</th>
+          <th class="num">团队</th>
+          <th>更新时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in projects %}
+        <tr class="row-link" data-href="{{ url_for('projects.project_detail', pid=p.id) }}">
+          <td class="cell-title">
+            <a href="{{ url_for('projects.project_detail', pid=p.id) }}">{{ p.title }}</a>
+          </td>
+          <td>{{ p.category }}</td>
+          <td>{{ p.leader_name }}</td>
+          <td><span class="status status-{{ p.status }}">{{ status_labels.get(p.status, p.status) }}</span></td>
+          <td class="num">{{ p.budget_total | money }}</td>
+          <td class="num">{{ p.member_count }} / 5</td>
+          <td class="muted">{{ p.updated_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>没有符合条件的项目。</p>
+    <p class="muted small">
+      {% if current_user.role == 'student' %}
+        还没有项目？点击右上角「新建项目申报」开始吧。
+      {% else %}
+        可以调整筛选条件后再试。
+      {% endif %}
+    </p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll('.row-link').forEach(function (row) {
+    row.addEventListener('click', function (event) {
+      if (event.target.closest('a')) { return; }
+      window.location.href = row.dataset.href;
+    });
+    row.style.cursor = 'pointer';
+  });
+})();
+</script>
+{% endblock %}

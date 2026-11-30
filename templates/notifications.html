@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}通知中心 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">通知中心</h1>
+    <p class="page-sub">
+      共 {{ messages|length }} 条站内消息{% if unread %}，其中 <strong>{{ unread }}</strong> 条未读{% endif %}
+      {% if invitations %}，{{ invitations|length }} 条组队邀请待处理{% endif %}
+    </p>
+  </div>
+  {% if unread %}
+  <form method="post" action="{{ url_for('projects.read_all_notifications') }}">
+    <button class="btn btn-outline" type="submit">全部标为已读</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if invitations %}
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">待处理的组队邀请</h2>
+    <span class="muted small">同意后即成为该项目正式成员</span>
+  </div>
+  <div class="invite-grid">
+    {% for inv in invitations %}
+    <article class="invite-card">
+      <div class="invite-head">
+        <h3 class="invite-title">{{ inv.project_title }}</h3>
+        <span class="status status-pending_review">待确认</span>
+      </div>
+      <p class="invite-meta">
+        {{ inv.leader_name }} 邀请你加入 · {{ inv.category }} · {{ inv.batch_name }}
+      </p>
+      <div class="invite-actions">
+        <form method="post" action="{{ url_for('projects.respond_invitation', mid=inv.id) }}">
+          <input type="hidden" name="action" value="accept">
+          <button class="btn btn-sm btn-primary" type="submit">同意加入</button>
+        </form>
+        <form method="post" action="{{ url_for('projects.respond_invitation', mid=inv.id) }}">
+          <input type="hidden" name="action" value="reject">
+          <button class="btn btn-sm btn-ghost" type="submit">拒绝邀请</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">站内消息</h2>
+  </div>
+  {% if messages %}
+  <ul class="message-list">
+    {% for m in messages %}
+    <li class="message-item{% if not m.is_read %} is-unread{% endif %}">
+      <span class="message-dot" aria-hidden="true"></span>
+      <div class="message-body">
+        <div class="message-head">
+          <strong>{{ m.title }}</strong>
+          <span class="muted small">{{ m.created_at }}</span>
+        </div>
+        <p class="message-text">{{ m.content }}</p>
+      </div>
+      {% if not m.is_read %}<span class="tag tag--warn">未读</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="card empty-state">
+    <p>暂无站内消息。</p>
+    <p class="muted small">项目评审、组队邀请等动态会在这里通知你。</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}批次管理 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">申报批次管理</h1>
+    <p class="page-sub">批次决定学生可选的项目类型范围与单项目经费上限，同一时间可开放多个批次</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('auth.admin_users') }}">用户管理</a>
+</div>
+
+<div class="layout-2col">
+  <section class="card">
+    <h2 class="card-title">现有批次</h2>
+    {% if batches %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>批次名称</th>
+            <th>起止时间</th>
+            <th class="num">经费上限</th>
+            <th class="num">项目数</th>
+            <th>状态</th>
+            <th class="num">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in batches %}
+          <tr>
+            <td class="cell-title">{{ b.name }}</td>
+            <td class="muted">{{ b.start_date }} ~ {{ b.end_date }}</td>
+            <td class="num">{{ b.max_budget | money }}</td>
+            <td class="num">{{ b.project_count }}</td>
+            <td>
+              {% if b.is_active %}
+              <span class="status status-approved">开放中</span>
+              {% else %}
+              <span class="status status-draft">已停用</span>
+              {% endif %}
+            </td>
+            <td class="num">
+              <form method="post" class="inline-form" action="{{ url_for('projects.toggle_batch', bid=b.id) }}">
+                <button class="btn btn-sm btn-outline" type="submit">
+                  {{ '停用' if b.is_active else '启用' }}
+                </button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><p>还没有任何批次，请在右侧新建。</p></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">新建批次</h2>
+    <form method="post" action="{{ url_for('projects.admin_batches') }}" class="form">
+      <label class="field">
+        <span class="field-label">批次名称</span>
+        <input class="input" type="text" name="name" maxlength="80"
+               placeholder="例如 2027年大学生创新创业训练计划" required>
+      </label>
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">开始日期</span>
+          <input class="input" type="date" name="start_date" required>
+        </label>
+        <label class="field">
+          <span class="field-label">结束日期</span>
+          <input class="input" type="date" name="end_date" required>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">单项经费上限（元） <em>须大于 0</em></span>
+        <input class="input" type="number" name="max_budget" step="0.01" min="0.01"
+               placeholder="例如 10000" required>
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" name="is_active" value="1" checked>
+        <span>创建后立即开放申报</span>
+      </label>
+      <button class="btn btn-primary" type="submit">创建批次</button>
+    </form>
+    <p class="muted small">
+      学生申报时只能选择「开放中」的批次；已有项目的批次也可以停用，停用后不再接收新申报。
+    </p>
+  </section>
+</div>
+{% endblock %}

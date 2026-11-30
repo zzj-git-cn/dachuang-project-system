@@ -21,15 +21,26 @@
     {% if current_user %}
     <nav class="nav">
       <a class="nav-link{% if request.endpoint == 'index' %} is-active{% endif %}" href="{{ url_for('index') }}">工作台</a>
-      {% if current_user.role == 'admin' %}
-      <a class="nav-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}" href="{{ url_for('auth.admin_users') }}">用户管理</a>
-      <a class="nav-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}" href="{{ url_for('auth.admin_roster') }}">名册管理</a>
+      <a class="nav-link{% if request.endpoint in ('projects.project_list', 'projects.project_detail', 'projects.new_project', 'projects.edit_project') %} is-active{% endif %}"
+         href="{{ url_for('projects.project_list') }}">{{ '我的项目' if current_user.role == 'student' else '项目列表' }}</a>
+      {% if current_user.role == 'student' %}
+      <a class="nav-link{% if request.endpoint == 'projects.new_project' %} is-active{% endif %}"
+         href="{{ url_for('projects.new_project') }}">项目申报</a>
       {% endif %}
-      <span class="nav-link nav-bell" title="未读站内通知">
+      {% if current_user.role == 'admin' %}
+      <a class="nav-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
+         href="{{ url_for('projects.admin_batches') }}">批次管理</a>
+      <a class="nav-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"
+         href="{{ url_for('auth.admin_users') }}">用户管理</a>
+      <a class="nav-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
+         href="{{ url_for('auth.admin_roster') }}">名册管理</a>
+      {% endif %}
+      <a class="nav-link nav-bell{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
+         href="{{ url_for('projects.notifications') }}" title="站内通知与组队邀请">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.5 17h15L18 12.6V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 21Z"/></svg>
         通知
         {% if unread_count %}<span class="bell-badge">{{ unread_count }}</span>{% endif %}
-      </span>
+      </a>
     </nav>
 
     <div class="topbar-user">

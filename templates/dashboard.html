@@ -84,7 +84,7 @@
         <tbody>
           {% for p in recent_projects %}
           <tr>
-            <td class="cell-title">{{ p.title }}</td>
+            <td class="cell-title"><a href="{{ url_for('projects.project_detail', pid=p.id) }}">{{ p.title }}</a></td>
             <td>{{ p.leader_name }}</td>
             <td><span class="status status-{{ p.status }}">{{ status_labels.get(p.status, p.status) }}</span></td>
             <td class="num">{{ p.budget_total | money }}</td>

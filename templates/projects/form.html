@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑项目' if mode == 'edit' else '项目申报' }} · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{{ '编辑申报材料' if mode == 'edit' else '项目申报' }}</h1>
+    <p class="page-sub">
+      {% if mode == 'edit' %}
+        当前状态为「{{ status_labels.get(project.status, project.status) }}」，可修改后重新提交评审
+      {% else %}
+        请先下载标准申报书模板，填写完成后随项目一并上传
+      {% endif %}
+    </p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('projects.project_list') }}">返回项目列表</a>
+</div>
+
+<div class="toolbar">
+  <a class="btn btn-outline" href="{{ url_for('projects.download_template') }}">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4L12 13.2V3h0ZM5 19h14v2H5z"/></svg>
+    下载标准申报书模板 (.docx)
+  </a>
+  <button class="btn btn-soft" type="button" id="fill-sample">一键填入合规示例</button>
+  <span class="muted small">
+    模板内含项目基本信息表、立项依据、研究内容、进度安排与经费预算说明五部分
+  </span>
+</div>
+
+<div class="card">
+  <form method="post" enctype="multipart/form-data" class="form" id="project-form"
+        action="{{ url_for('projects.edit_project', pid=project.id) if mode == 'edit' else url_for('projects.new_project') }}">
+    <div class="form-grid">
+      <label class="field">
+        <span class="field-label">所属批次</span>
+        <select class="input" name="batch_id" required>
+          <option value="">请选择开放批次</option>
+          {% for b in batches %}
+          <option value="{{ b.id }}" {% if form.batch_id == b.id|string %}selected{% endif %}>
+            {{ b.name }}（{{ b.start_date }} ~ {{ b.end_date }}，单项上限 {{ b.max_budget | money }}）
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">项目类型</span>
+        <select class="input" name="category" required>
+          {% for c in categories %}
+          <option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="field-label">项目名称 <em>建议 20 字以内，突出创新点</em></span>
+      <input class="input" type="text" name="title" maxlength="120" value="{{ form.title }}"
+             placeholder="例如：面向校园场景的智能垃圾分类引导系统" required>
+    </label>
+
+    <label class="field">
+      <span class="field-label">项目简介 <em>提交评审时不少于 50 字</em></span>
+      <textarea class="input textarea" name="summary" id="summary" rows="6"
+                placeholder="请说明项目背景、拟解决的问题、技术路线与预期成果">{{ form.summary }}</textarea>
+      <span class="field-hint"><span id="summary-count">{{ form.summary|length }}</span> 字</span>
+    </label>
+
+    <div class="form-grid">
+      <label class="field">
+        <span class="field-label">申请经费（元） <em>须大于 0 且不超过批次上限</em></span>
+        <input class="input" type="number" name="budget_total" step="0.01" min="0"
+               value="{{ form.budget_total }}" placeholder="例如 6800">
+      </label>
+      <label class="field">
+        <span class="field-label">申报书附件 <em>可选，.pdf / .docx / .png / .jpg，≤ 10MB</em></span>
+        <input class="input input-file" type="file" name="attachment"
+               accept=".pdf,.docx,.png,.jpg,application/pdf">
+        {% if mode == 'edit' and project.attachment_name %}
+        <span class="field-hint">当前附件：{{ project.attachment_name }}（重新上传将覆盖）</span>
+        {% endif %}
+      </label>
+    </div>
+
+    <div class="form-actions form-actions--end">
+      <button class="btn btn-outline" type="submit" name="action" value="draft">保存草稿</button>
+      <button class="btn btn-primary" type="submit" name="action" value="submit">提交评审</button>
+    </div>
+    <p class="muted small">
+      提交评审后将进入「待评审」状态，期间不可自行修改；若被导师退回（returned）可再次编辑并重新提交。
+    </p>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var SAMPLE = {
+    batchFallback: "",
+    title: "面向校园场景的智能垃圾分类引导系统",
+    category: "创新训练项目",
+    summary: "针对校园生活垃圾投放准确率低、人工督导成本高、宣传效果难以量化的问题，本项目拟融合轻量化卷积神经网络与红外测距传感节点，"
+      + "构建一套可部署于宿舍楼与教学楼公共区域的智能分类引导系统。系统通过摄像头实时识别投放物类别，结合语音与灯带提示纠正误投行为，"
+      + "并将分类正确率、投放高峰时段等数据汇聚到管理端看板，为后勤部门优化桶点布局和宣传策略提供依据。项目预期完成软硬件原型一套，"
+      + "在不少于两个楼栋开展为期八周的试点，形成可复制的校园推广方案。",
+    budget: "6800"
+  };
+
+  var titleInput = document.querySelector('input[name="title"]');
+  var categoryInput = document.querySelector('select[name="category"]');
+  var summaryInput = document.getElementById('summary');
+  var budgetInput = document.querySelector('input[name="budget_total"]');
+  var counter = document.getElementById('summary-count');
+
+  function refreshCount() {
+    if (counter && summaryInput) { counter.textContent = summaryInput.value.length; }
+  }
+  if (summaryInput) { summaryInput.addEventListener('input', refreshCount); }
+
+  var fillBtn = document.getElementById('fill-sample');
+  if (fillBtn) {
+    fillBtn.addEventListener('click', function () {
+      titleInput.value = SAMPLE.title;
+      categoryInput.value = SAMPLE.category;
+      summaryInput.value = SAMPLE.summary;
+      budgetInput.value = SAMPLE.budget;
+      refreshCount();
+      titleInput.focus();
+    });
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }} · 项目详情{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">
+      <a href="{{ url_for('projects.project_list') }}">项目列表</a>
+      <span>/</span>
+      <span>{{ project.batch_name }}</span>
+    </p>
+    <h1 class="page-title">{{ project.title }}</h1>
+    <div class="title-meta">
+      <span class="status status-{{ project.status }}">{{ status_labels.get(project.status, project.status) }}</span>
+      <span class="tag">{{ project.category }}</span>
+      <span class="tag">负责人 {{ project.leader_name }}</span>
+      <span class="muted small">更新于 {{ project.updated_at }}</span>
+    </div>
+  </div>
+  <div class="head-actions">
+    {% if can_edit %}
+    <a class="btn btn-primary" href="{{ url_for('projects.edit_project', pid=project.id) }}">编辑申报材料</a>
+    {% endif %}
+    <a class="btn btn-ghost" href="{{ url_for('projects.project_list') }}">返回列表</a>
+  </div>
+</div>
+
+{% if project.status == 'returned' %}
+<div class="notice notice--warn">
+  该申报已被退回，请根据评审意见修改后重新提交。退回原因可查看下方操作时间线。
+</div>
+{% elif project.status == 'rejected' %}
+<div class="notice notice--danger">
+  该申报未通过立项评审，如有疑问请联系指导教师或学院管理员。
+</div>
+{% endif %}
+
+<section class="card card--steps">
+  <ol class="steps">
+    {% for step in steps %}
+    <li class="step step--{{ step.state }}">
+      <span class="step-dot">
+        {% if step.state == 'done' %}✓{% elif step.state == 'error' %}!{% else %}{{ step.index }}{% endif %}
+      </span>
+      <span class="step-label">{{ step.label }}</span>
+      {% if step.state == 'error' %}<span class="step-note">已中断</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="layout-2col">
+  <div class="stack">
+    <section class="card">
+      <h2 class="card-title">项目信息</h2>
+      <dl class="info-grid">
+        <dt>所属批次</dt><dd>{{ project.batch_name }}</dd>
+        <dt>项目类型</dt><dd>{{ project.category }}</dd>
+        <dt>项目负责人</dt><dd>{{ project.leader_name }}（{{ project.leader_student_id or '—' }}）</dd>
+        <dt>所在学院</dt><dd>{{ project.leader_college }}</dd>
+        <dt>申请经费</dt><dd><strong>{{ project.budget_total | money }}</strong> <span class="muted small">/ 批次上限 {{ project.batch_max_budget | money }}</span></dd>
+        <dt>申报时间</dt><dd>{{ project.created_at }}</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">项目简介</h2>
+      <p class="summary-text">{{ project.summary or '（尚未填写项目简介）' }}</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">申报书附件</h2>
+      {% if project.attachment_name %}
+      <div class="attachment-row">
+        <span class="file-badge">{{ project.attachment_name.rsplit('.', 1)[-1] | upper if '.' in project.attachment_name else 'FILE' }}</span>
+        <div class="attachment-meta">
+          <strong>{{ project.attachment_name }}</strong>
+          <span class="muted small">项目负责人上传的申报书草稿</span>
+        </div>
+        <a class="btn btn-sm btn-outline" href="{{ url_for('projects.download_attachment', pid=project.id) }}">下载</a>
+      </div>
+      {% else %}
+      <p class="muted">尚未上传申报书附件。{% if can_edit %}可在编辑页补充上传。{% endif %}</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">团队成员</h2>
+        <span class="muted small">{{ member_total }} / {{ member_limit }} 人</span>
+      </div>
+
+      <ul class="member-list">
+        {% for m in members %}
+        <li class="member-item">
+          <span class="avatar">{{ m.real_name[0] }}</span>
+          <div class="member-meta">
+            <strong>{{ m.real_name }}</strong>
+            <span class="muted small">{{ m.student_id }}</span>
+          </div>
+          <span class="member-role">{{ m.member_role }}</span>
+          {% if m.invite_status == 'pending' %}
+          <span class="status status-pending_review">待确认</span>
+          {% elif m.invite_status == 'declined' %}
+          <span class="status status-rejected">已拒绝</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+
+      {% if can_invite %}
+      <div class="divider"></div>
+      <form method="post" action="{{ url_for('projects.invite_member', pid=project.id) }}" class="invite-form">
+        <input class="input input-sm" type="text" name="student_id" maxlength="12" inputmode="numeric"
+               placeholder="输入队友 12 位学号" required>
+        <button class="btn btn-sm btn-primary" type="submit">邀请队友</button>
+      </form>
+      <p class="muted small">
+        对方需已注册系统；团队成员（含待确认邀请）上限 {{ member_limit }} 人。
+        {% if pending_count %}当前有 {{ pending_count }} 条邀请待对方确认。{% endif %}
+      </p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">操作时间线</h2>
+      {% if logs %}
+      <ul class="timeline">
+        {% for log in logs %}
+        <li class="timeline-item">
+          <span class="timeline-dot"></span>
+          <div class="timeline-body">
+            <div class="timeline-head">
+              <strong>{{ log.action }}</strong>
+              <span class="muted small">{{ log.created_at }}</span>
+            </div>
+            <p class="timeline-text">{{ log.detail }}</p>
+            <span class="timeline-actor">{{ log.operator_name }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">暂无操作记录。</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

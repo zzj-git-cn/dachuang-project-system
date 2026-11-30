@@ -14,18 +14,10 @@ from flask import Flask, redirect, render_template, session, url_for
 
 from auth import ROLE_LABELS, auth_bp, login_required
 from db import get_connection, init_db
+from projects import PROJECT_STATUS_LABELS, projects_bp
 
 DEFAULT_SECRET_KEY = "dachuang-dev-secret-key-2026"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
-
-PROJECT_STATUS_LABELS = {
-    "draft": "草稿",
-    "pending_review": "待评审",
-    "approved": "已立项",
-    "rejected": "未通过",
-    "in_progress": "进行中",
-    "completed": "已结题",
-}
 
 
 def _now_text() -> str:
@@ -37,8 +29,10 @@ def create_app(db_path: str | None = None) -> Flask:
     app.config["SECRET_KEY"] = os.environ.get("DACHUANG_SECRET_KEY", DEFAULT_SECRET_KEY)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["DB_PATH"] = init_db(db_path)
+    app.config["UPLOAD_DIR"] = os.path.join(app.root_path, "uploads")
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(projects_bp)
 
     # ------------------------------------------------------------ 数据小工具 --
 
@@ -287,18 +281,22 @@ def _quick_links(role: str) -> list[dict]:
         }
     ]
     if role == "admin":
-        return common + [
+        return [
+            {"title": "批次管理", "desc": "开放申报批次、设置单项经费上限", "href": "/admin/batches", "tone": "amber"},
+            {"title": "全部项目", "desc": "查看全校申报与立项进展", "href": "/projects", "tone": "teal"},
             {"title": "用户管理", "desc": "查看账号、重置密码", "href": "/admin/users", "tone": "teal"},
             {"title": "名册管理", "desc": "维护学籍名册、CSV 批量导入", "href": "/admin/roster", "tone": "green"},
-        ]
+        ] + common
     if role == "teacher":
-        return common + [
-            {"title": "评审中心", "desc": "查看待评审项目并给出意见", "href": None, "tone": "amber", "stage": "第 3 步开放"},
-        ]
-    return common + [
-        {"title": "项目申报", "desc": "提交立项申请与预算", "href": None, "tone": "teal", "stage": "第 3 步开放"},
-        {"title": "进度记录", "desc": "按阶段记录项目实施进展", "href": None, "tone": "green", "stage": "第 4 步开放"},
-    ]
+        return [
+            {"title": "待评审项目", "desc": "查看等待评审的申报材料", "href": "/projects?status=pending_review", "tone": "amber"},
+            {"title": "全部项目", "desc": "浏览所有项目与团队成员", "href": "/projects", "tone": "teal"},
+        ] + common
+    return [
+        {"title": "项目申报", "desc": "提交立项申请、预算与申报书", "href": "/projects/new", "tone": "teal"},
+        {"title": "我的项目", "desc": "查看进度、团队与附件", "href": "/projects", "tone": "green"},
+        {"title": "通知中心", "desc": "组队邀请与站内消息", "href": "/notifications", "tone": "amber"},
+    ] + common
 
 
 if __name__ == "__main__":
