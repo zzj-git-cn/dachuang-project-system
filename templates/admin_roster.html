@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}名册管理 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">在校生名册</h1>
+    <p class="page-sub">学生的注册资格以本名册为准，学号与姓名必须完全一致</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('auth.admin_users') }}">前往用户管理</a>
+</div>
+
+<div class="chips-row">
+  <span class="stat-pill"><strong>{{ summary.total }}</strong> 名册总数</span>
+  <span class="stat-pill"><strong>{{ summary.registered }}</strong> 已注册</span>
+  <span class="stat-pill"><strong>{{ summary.shown }}</strong> 当前显示</span>
+</div>
+
+<div class="layout-2col">
+  <section class="card">
+    <h2 class="card-title">新增单条记录</h2>
+    <form method="post" action="{{ url_for('auth.admin_roster') }}" class="form">
+      <input type="hidden" name="action" value="add">
+      <label class="field">
+        <span class="field-label">学号 <em>12 位纯数字</em></span>
+        <input class="input" type="text" name="student_id" maxlength="12" inputmode="numeric"
+               pattern="\d{12}" placeholder="例如 202501020011" required>
+      </label>
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">姓名</span>
+          <input class="input" type="text" name="real_name" placeholder="学生真实姓名" required>
+        </label>
+        <label class="field">
+          <span class="field-label">学院</span>
+          <input class="input" type="text" name="college" placeholder="例如 计算机工程学院" required>
+        </label>
+      </div>
+      <button class="btn btn-primary" type="submit">保存到名册</button>
+    </form>
+
+    <div class="divider"></div>
+
+    <h2 class="card-title">CSV 批量导入</h2>
+    <form method="post" action="{{ url_for('auth.admin_roster') }}" enctype="multipart/form-data" class="form">
+      <input type="hidden" name="action" value="import">
+      <label class="field">
+        <span class="field-label">选择文件 <em>支持 UTF-8 / UTF-8-SIG / GBK</em></span>
+        <input class="input input-file" type="file" name="csv_file" accept=".csv,text/csv" required>
+      </label>
+      <div class="code-block">列顺序：student_id,real_name,college
+示例：
+202501020011,张晨曦,计算机工程学院
+202501020012,刘思远,管理学院</div>
+      <button class="btn btn-primary" type="submit">开始导入</button>
+    </form>
+    <p class="muted small">
+      已存在的学号会被<strong>更新</strong>为 CSV 中的姓名与学院；格式不合法的行会被跳过，导入完成后提示新增 / 更新 / 跳过数量。
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">名册记录</h2>
+      <form method="get" action="{{ url_for('auth.admin_roster') }}" class="search-form">
+        <input class="input input-sm" type="text" name="q" value="{{ keyword }}"
+               placeholder="搜索学号 / 姓名 / 学院">
+        <button class="btn btn-sm btn-outline" type="submit">搜索</button>
+        {% if keyword %}<a class="btn btn-sm btn-ghost" href="{{ url_for('auth.admin_roster') }}">重置</a>{% endif %}
+      </form>
+    </div>
+
+    {% if roster %}
+    <div class="table-wrap table-wrap--tall">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>学号</th>
+            <th>姓名</th>
+            <th>学院</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in roster %}
+          <tr>
+            <td class="cell-mono">{{ item.student_id }}</td>
+            <td class="cell-title">{{ item.real_name }}</td>
+            <td>{{ item.college }}</td>
+            <td>
+              {% if item.registered %}
+              <span class="status status-approved">已注册</span>
+              {% else %}
+              <span class="status status-draft">未注册</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>没有匹配的名册记录。</p>
+      <p class="muted small">可以调整搜索条件，或使用左侧表单新增 / 批量导入。</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

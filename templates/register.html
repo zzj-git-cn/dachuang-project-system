@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}注册 · 大学生创新创业项目管理系统{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card auth-card--wide">
+    <div class="auth-head">
+      <span class="brand-mark brand-mark--lg">创</span>
+      <h1>学生注册</h1>
+      <p class="muted">仅面向已录入学院名册的在册学生开放</p>
+    </div>
+
+    <div class="notice notice--info">
+      注册时系统会拿你的<strong>学号 + 姓名</strong>与学院名册逐字比对，比对通过后自动带出所属学院。
+      如提示核验未通过，说明名册尚未更新，请联系管理员补充后再试。
+    </div>
+
+    <form method="post" action="{{ url_for('auth.register') }}" class="form" autocomplete="off">
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">学号 <em>12 位纯数字</em></span>
+          <input class="input" type="text" name="student_id" maxlength="12" inputmode="numeric"
+                 pattern="\d{12}" value="{{ form.student_id or '' }}"
+                 placeholder="例如 202501020003" required>
+        </label>
+        <label class="field">
+          <span class="field-label">真实姓名 <em>须与名册一致</em></span>
+          <input class="input" type="text" name="real_name" value="{{ form.real_name or '' }}"
+                 placeholder="请输入身份证上的姓名" required>
+        </label>
+      </div>
+
+      <label class="field">
+        <span class="field-label">用户名 <em>至少 3 个字符</em></span>
+        <input class="input" type="text" name="username" minlength="3" value="{{ form.username or '' }}"
+               placeholder="登录时使用，例如 student3" required>
+      </label>
+
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">密码 <em>至少 6 位</em></span>
+          <input class="input" type="password" name="password" minlength="6" placeholder="请设置登录密码" required>
+        </label>
+        <label class="field">
+          <span class="field-label">确认密码</span>
+          <input class="input" type="password" name="confirm_password" minlength="6" placeholder="请再次输入密码" required>
+        </label>
+      </div>
+
+      <button class="btn btn-primary btn-block" type="submit">提交注册</button>
+    </form>
+
+    <div class="auth-links auth-links--center">
+      <a href="{{ url_for('auth.login') }}">已有账号？返回登录</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

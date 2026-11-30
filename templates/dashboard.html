@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}工作台 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-main">
+    <p class="hero-date">{{ today }}</p>
+    <h1 class="hero-title">{{ current_user.real_name }}，欢迎回到工作台</h1>
+    <p class="hero-sub">
+      {% if current_user.role == 'student' %}
+        在这里申报创新创业项目、邀请队友、跟踪评审进度，并记录实施过程中的进度与经费。
+      {% elif current_user.role == 'teacher' %}
+        这里汇总了本批次待评审的申报项目，评审意见与评分将同步反馈给学生负责人。
+      {% else %}
+        这里可以集中维护账号与学籍名册，查看全校项目总体进展，并配置系统基础信息。
+      {% endif %}
+    </p>
+    <div class="hero-tags">
+      <span class="role-badge role-{{ current_user.role }}">{{ role_labels[current_user.role] }}</span>
+      {% if current_user.student_id %}<span class="tag">学号 {{ current_user.student_id }}</span>{% endif %}
+      <span class="tag">{{ current_user.college }}</span>
+    </div>
+  </div>
+  <div class="hero-side">
+    <div class="hero-badge">
+      <span class="hero-badge-value">{{ stats[0].value }}</span>
+      <span class="hero-badge-label">{{ stats[0].label }}</span>
+    </div>
+  </div>
+</section>
+
+<section class="stat-grid">
+  {% for item in stats %}
+  <article class="stat-card stat-card--{{ item.tone }}">
+    <span class="stat-label">{{ item.label }}</span>
+    <strong class="stat-value">{{ item.value }}</strong>
+    <span class="stat-hint">{{ item.hint }}</span>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">快捷入口</h2>
+    <span class="muted small">按当前角色展示可用功能</span>
+  </div>
+  <div class="quick-grid">
+    {% for link in quick_links %}
+      {% if link.href %}
+      <a class="quick-card quick-card--{{ link.tone }}" href="{{ link.href }}">
+        <span class="quick-card-title">{{ link.title }}</span>
+        <span class="quick-card-desc">{{ link.desc }}</span>
+        <span class="quick-card-go">进入 →</span>
+      </a>
+      {% else %}
+      <div class="quick-card quick-card--{{ link.tone }} is-disabled">
+        <span class="quick-card-title">{{ link.title }}</span>
+        <span class="quick-card-desc">{{ link.desc }}</span>
+        <span class="quick-card-stage">{{ link.stage }}</span>
+      </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+
+<section class="layout-2col">
+  <div class="card">
+    <div class="card-head">
+      <h2 class="card-title">最近项目</h2>
+      <span class="muted small">按更新时间排序</span>
+    </div>
+    {% if recent_projects %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>项目名称</th>
+            <th>负责人</th>
+            <th>状态</th>
+            <th class="num">预算</th>
+            <th>更新时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in recent_projects %}
+          <tr>
+            <td class="cell-title">{{ p.title }}</td>
+            <td>{{ p.leader_name }}</td>
+            <td><span class="status status-{{ p.status }}">{{ status_labels.get(p.status, p.status) }}</span></td>
+            <td class="num">{{ p.budget_total | money }}</td>
+            <td class="muted">{{ p.updated_at }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>暂时还没有相关项目记录。</p>
+      <p class="muted small">项目申报功能将在第 3 步开放。</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="card card--plain">
+    <h2 class="card-title">人工联系方式</h2>
+    <p class="muted small">名册未更新、密码重置、材料咨询，均可联系以下窗口。</p>
+    <ul class="contact-list contact-list--stacked">
+      <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
+      <li><span>电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
+      <li><span>邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
+      <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
+    </ul>
+  </aside>
+</section>
+{% endblock %}

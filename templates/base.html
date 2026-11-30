@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}大学生创新创业项目管理系统{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('index') if current_user else url_for('auth.login') }}">
+      <span class="brand-mark">创</span>
+      <span class="brand-text">
+        <strong>大学生创新创业项目管理系统</strong>
+        <small>Innovation &amp; Entrepreneurship Platform</small>
+      </span>
+    </a>
+
+    {% if current_user %}
+    <nav class="nav">
+      <a class="nav-link{% if request.endpoint == 'index' %} is-active{% endif %}" href="{{ url_for('index') }}">工作台</a>
+      {% if current_user.role == 'admin' %}
+      <a class="nav-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}" href="{{ url_for('auth.admin_users') }}">用户管理</a>
+      <a class="nav-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}" href="{{ url_for('auth.admin_roster') }}">名册管理</a>
+      {% endif %}
+      <span class="nav-link nav-bell" title="未读站内通知">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.5 17h15L18 12.6V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 21Z"/></svg>
+        通知
+        {% if unread_count %}<span class="bell-badge">{{ unread_count }}</span>{% endif %}
+      </span>
+    </nav>
+
+    <div class="topbar-user">
+      <span class="user-meta">
+        <span class="user-name">{{ current_user.real_name }}</span>
+        <span class="role-badge role-{{ current_user.role }}">{{ role_labels[current_user.role] }}</span>
+      </span>
+      <a class="topbar-action" href="{{ url_for('auth.change_password') }}">修改密码</a>
+      <a class="topbar-action topbar-action--danger" href="{{ url_for('auth.logout') }}">退出登录</a>
+    </div>
+    {% endif %}
+  </div>
+</header>
+
+{% if current_user and current_user.must_change_password %}
+<div class="banner banner--warning" role="alert">
+  <span class="banner-icon" aria-hidden="true">!</span>
+  <div class="banner-text">
+    <strong>当前仍在使用初始密码</strong>
+    <span>为保障账号与项目数据安全，请尽快修改密码后再继续使用系统。</span>
+  </div>
+  <a class="btn btn-sm btn-warning" href="{{ url_for('auth.change_password') }}">立即修改</a>
+</div>
+{% endif %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div class="flash-stack">
+  {% for category, message in messages %}
+  <div class="flash flash--{{ category }}">{{ message }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<main class="page">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <span>大学生创新创业项目管理系统 · 软件基础实践课程项目</span>
+  <span class="footer-dim">© {{ current_year }} 第 7 组 · 本地离线运行</span>
+</footer>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }} · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="error-wrap">
+  <div class="error-card">
+    <span class="error-code">{{ code }}</span>
+    <h1 class="error-title">{{ title }}</h1>
+    <p class="error-message">{{ message }}</p>
+    <div class="error-actions">
+      {% if current_user %}
+      <a class="btn btn-primary" href="{{ url_for('index') }}">返回工作台</a>
+      {% else %}
+      <a class="btn btn-primary" href="{{ url_for('auth.login') }}">前往登录</a>
+      {% endif %}
+      <a class="btn btn-ghost" href="{{ url_for('auth.logout') if current_user else url_for('auth.register') }}">
+        {{ '退出登录' if current_user else '学生注册' }}
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,305 @@
+"""Flask 应用工厂：装配蓝图、上下文、首页与错误页。
+
+启动：
+    python app.py
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from datetime import datetime
+
+from flask import Flask, redirect, render_template, session, url_for
+
+from auth import ROLE_LABELS, auth_bp, login_required
+from db import get_connection, init_db
+
+DEFAULT_SECRET_KEY = "dachuang-dev-secret-key-2026"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
+
+PROJECT_STATUS_LABELS = {
+    "draft": "草稿",
+    "pending_review": "待评审",
+    "approved": "已立项",
+    "rejected": "未通过",
+    "in_progress": "进行中",
+    "completed": "已结题",
+}
+
+
+def _now_text() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def create_app(db_path: str | None = None) -> Flask:
+    app = Flask(__name__)
+    app.config["SECRET_KEY"] = os.environ.get("DACHUANG_SECRET_KEY", DEFAULT_SECRET_KEY)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+    app.config["DB_PATH"] = init_db(db_path)
+
+    app.register_blueprint(auth_bp)
+
+    # ------------------------------------------------------------ 数据小工具 --
+
+    def _connect() -> sqlite3.Connection:
+        return get_connection(app.config["DB_PATH"])
+
+    def _current_user():
+        user_id = session.get("user_id")
+        if not user_id:
+            return None
+        conn = _connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT id, username, role, student_id, real_name, college,
+                       must_change_password, created_at
+                FROM users WHERE id = ?
+                """,
+                (user_id,),
+            ).fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error:
+            return None
+        finally:
+            conn.close()
+
+    def _contact_settings() -> dict[str, str]:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                "SELECT key, value FROM system_settings WHERE key LIKE 'human_contact_%'"
+            ).fetchall()
+            return {row["key"]: row["value"] for row in rows}
+        except sqlite3.Error:
+            return {}
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------ 上下文注入 --
+
+    @app.context_processor
+    def inject_globals():
+        user = _current_user()
+        unread = 0
+        if user:
+            conn = _connect()
+            try:
+                unread = conn.execute(
+                    "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
+                    (user["id"],),
+                ).fetchone()[0]
+            except sqlite3.Error:
+                unread = 0
+            finally:
+                conn.close()
+
+        contact = _contact_settings()
+        return {
+            "current_user": user,
+            "unread_count": unread,
+            "contact": contact,
+            "role_labels": ROLE_LABELS,
+            "status_labels": PROJECT_STATUS_LABELS,
+            "current_year": datetime.now().year,
+        }
+
+    @app.template_filter("money")
+    def _money(value) -> str:
+        try:
+            return f"¥{float(value):,.2f}"
+        except (TypeError, ValueError):
+            return "¥0.00"
+
+    # ---------------------------------------------------------------- 首页 --
+
+    @app.route("/")
+    @login_required
+    def index():
+        user = _current_user()
+        if user is None:
+            session.clear()
+            return redirect(url_for("auth.login"))
+
+        stats, recent_projects = _dashboard_data(app.config["DB_PATH"], user)
+        quick_links = _quick_links(user["role"])
+
+        return render_template(
+            "dashboard.html",
+            stats=stats,
+            recent_projects=recent_projects,
+            quick_links=quick_links,
+            today=datetime.now().strftime("%Y年%m月%d日"),
+        )
+
+    # ------------------------------------------------------------ 错误页面 --
+
+    @app.errorhandler(403)
+    def handle_403(error):
+        return (
+            render_template(
+                "error.html",
+                code=403,
+                title="权限不足",
+                message="当前账号无权访问该页面，如需操作请联系管理员。",
+            ),
+            403,
+        )
+
+    @app.errorhandler(404)
+    def handle_404(error):
+        return (
+            render_template(
+                "error.html",
+                code=404,
+                title="页面不存在",
+                message="您访问的地址不存在，或对应内容已被移除。",
+            ),
+            404,
+        )
+
+    @app.errorhandler(413)
+    def handle_413(error):
+        return (
+            render_template(
+                "error.html",
+                code=413,
+                title="文件过大",
+                message="上传文件超过 10MB 限制，请压缩后重试。",
+            ),
+            413,
+        )
+
+    return app
+
+
+# --------------------------------------------------------------- 首页数据 --
+
+
+def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
+    """按角色装配统计卡片与最近项目。"""
+    conn = get_connection(db_path)
+    try:
+        if user["role"] == "student":
+            mine = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE leader_id = ?", (user["id"],)
+            ).fetchone()[0]
+            joined = conn.execute(
+                """
+                SELECT COUNT(DISTINCT p.id) FROM projects p
+                JOIN project_members m ON m.project_id = p.id
+                WHERE m.user_id = ? OR m.student_id = ?
+                """,
+                (user["id"], user["student_id"]),
+            ).fetchone()[0]
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status = 'pending_review'",
+                (user["id"],),
+            ).fetchone()[0]
+            approved = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status = 'approved'",
+                (user["id"],),
+            ).fetchone()[0]
+
+            stats = [
+                {"label": "我负责的项目", "value": mine, "hint": "由本人提交立项申请", "tone": "blue"},
+                {"label": "参与的项目", "value": joined, "hint": "含作为团队成员加入", "tone": "teal"},
+                {"label": "待评审", "value": pending, "hint": "等待指导教师评审", "tone": "amber"},
+                {"label": "已立项", "value": approved, "hint": "可开始记录进度与经费", "tone": "green"},
+            ]
+            recent = conn.execute(
+                """
+                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                FROM projects p JOIN users u ON u.id = p.leader_id
+                WHERE p.leader_id = ?
+                   OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ? OR student_id = ?)
+                ORDER BY p.updated_at DESC LIMIT 5
+                """,
+                (user["id"], user["id"], user["student_id"]),
+            ).fetchall()
+
+        elif user["role"] == "teacher":
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE status = 'pending_review'"
+            ).fetchone()[0]
+            reviewed = conn.execute(
+                "SELECT COUNT(*) FROM reviews WHERE reviewer_id = ?", (user["id"],)
+            ).fetchone()[0]
+            average = conn.execute(
+                "SELECT COALESCE(ROUND(AVG(score), 1), 0) FROM reviews WHERE reviewer_id = ?",
+                (user["id"],),
+            ).fetchone()[0]
+            students = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE role = 'student'"
+            ).fetchone()[0]
+
+            stats = [
+                {"label": "待评审项目", "value": pending, "hint": "全批次待处理申报", "tone": "amber"},
+                {"label": "我已评审", "value": reviewed, "hint": "累计提交评审意见", "tone": "blue"},
+                {"label": "平均评分", "value": average, "hint": "本人评审平均分", "tone": "teal"},
+                {"label": "在册学生", "value": students, "hint": "已开通账号的学生", "tone": "green"},
+            ]
+            recent = conn.execute(
+                """
+                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                FROM projects p JOIN users u ON u.id = p.leader_id
+                WHERE p.status = 'pending_review'
+                ORDER BY p.created_at DESC LIMIT 5
+                """
+            ).fetchall()
+
+        else:  # admin
+            users_total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            projects_total = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
+            roster_total = conn.execute("SELECT COUNT(*) FROM student_roster").fetchone()[0]
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE status = 'pending_review'"
+            ).fetchone()[0]
+
+            stats = [
+                {"label": "系统用户", "value": users_total, "hint": "学生 / 教师 / 管理员", "tone": "blue"},
+                {"label": "项目总数", "value": projects_total, "hint": "全部批次累计", "tone": "teal"},
+                {"label": "在册学生", "value": roster_total, "hint": "可用于注册核验", "tone": "green"},
+                {"label": "待评审", "value": pending, "hint": "等待指导教师处理", "tone": "amber"},
+            ]
+            recent = conn.execute(
+                """
+                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                FROM projects p JOIN users u ON u.id = p.leader_id
+                ORDER BY p.updated_at DESC LIMIT 5
+                """
+            ).fetchall()
+
+        return stats, [dict(row) for row in recent]
+    finally:
+        conn.close()
+
+
+def _quick_links(role: str) -> list[dict]:
+    """快捷入口：已实现的直接可点，未实现的标注开放阶段。"""
+    common = [
+        {
+            "title": "修改密码",
+            "desc": "更换登录密码，保障账号安全",
+            "href": "/change-password",
+            "tone": "blue",
+        }
+    ]
+    if role == "admin":
+        return common + [
+            {"title": "用户管理", "desc": "查看账号、重置密码", "href": "/admin/users", "tone": "teal"},
+            {"title": "名册管理", "desc": "维护学籍名册、CSV 批量导入", "href": "/admin/roster", "tone": "green"},
+        ]
+    if role == "teacher":
+        return common + [
+            {"title": "评审中心", "desc": "查看待评审项目并给出意见", "href": None, "tone": "amber", "stage": "第 3 步开放"},
+        ]
+    return common + [
+        {"title": "项目申报", "desc": "提交立项申请与预算", "href": None, "tone": "teal", "stage": "第 3 步开放"},
+        {"title": "进度记录", "desc": "按阶段记录项目实施进展", "href": None, "tone": "green", "stage": "第 4 步开放"},
+    ]
+
+
+if __name__ == "__main__":
+    create_app().run(host="127.0.0.1", port=5000, debug=True)

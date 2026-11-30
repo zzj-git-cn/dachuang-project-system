@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}用户管理 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">用户管理</h1>
+    <p class="page-sub">查看系统账号、核对角色与所属学院，必要时重置登录密码</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('auth.admin_roster') }}">前往名册管理</a>
+</div>
+
+<div class="chips-row">
+  <span class="stat-pill"><strong>{{ summary.total }}</strong> 账号总数</span>
+  <span class="stat-pill"><strong>{{ summary.student }}</strong> 学生</span>
+  <span class="stat-pill"><strong>{{ summary.teacher }}</strong> 指导教师</span>
+  <span class="stat-pill"><strong>{{ summary.admin }}</strong> 管理员</span>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>用户名</th>
+          <th>姓名</th>
+          <th>角色</th>
+          <th>学号</th>
+          <th>学院</th>
+          <th>注册时间</th>
+          <th class="num">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td class="muted">{{ u.id }}</td>
+          <td class="cell-title">{{ u.username }}</td>
+          <td>
+            {{ u.real_name }}
+            {% if u.must_change_password %}<span class="tag tag--warn">待改密</span>{% endif %}
+          </td>
+          <td><span class="role-badge role-{{ u.role }}">{{ role_labels[u.role] }}</span></td>
+          <td>{{ u.student_id or '—' }}</td>
+          <td>{{ u.college }}</td>
+          <td class="muted">{{ u.created_at }}</td>
+          <td class="num">
+            <form method="post" class="inline-form"
+                  action="{{ url_for('auth.reset_password', uid=u.id) }}"
+                  onsubmit="return confirm('确认将「{{ u.real_name }}」的密码重置为学号后 6 位吗？该用户下次登录会被提示修改密码。');">
+              <button class="btn btn-sm btn-outline" type="submit">重置密码</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="notice notice--info">
+  重置规则：有学号的账号重置为<strong>学号后 6 位</strong>；教师与管理员等无学号账号重置为 <code>123456</code>。
+  重置后系统会自动向该用户推送一条站内通知，并置位「待改密」标记。
+</div>
+{% endblock %}

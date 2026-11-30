@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}登录 · 大学生创新创业项目管理系统{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-head">
+      <span class="brand-mark brand-mark--lg">创</span>
+      <h1>登录工作台</h1>
+      <p class="muted">大学生创新创业项目管理系统</p>
+    </div>
+
+    <form method="post" action="{{ url_for('auth.login') }}" class="form" autocomplete="off">
+      <label class="field">
+        <span class="field-label">用户名</span>
+        <input class="input" type="text" name="username" id="username"
+               value="{{ username or '' }}" placeholder="请输入用户名" required autofocus>
+      </label>
+      <label class="field">
+        <span class="field-label">密码</span>
+        <input class="input" type="password" name="password" id="password"
+               placeholder="请输入密码" required>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">登录</button>
+    </form>
+
+    <div class="auth-links">
+      <a href="{{ url_for('auth.register') }}">还没有账号？立即注册</a>
+      <button class="link-btn" type="button" data-open-modal="forgot-modal">忘记密码？</button>
+    </div>
+
+    <div class="quick-login">
+      <span class="quick-title">快速体验账号（点击一键填充）</span>
+      <div class="quick-btns">
+        <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">
+          学生负责人 student1
+        </button>
+        <button type="button" class="chip" data-fill-user="student2" data-fill-pass="123456">
+          队友 student2
+        </button>
+        <button type="button" class="chip" data-fill-user="teacher1" data-fill-pass="123456">
+          指导教师 teacher1
+        </button>
+        <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">
+          管理员 admin
+        </button>
+      </div>
+      <p class="quick-tip">演示账号仅用于课程验收，正式使用请及时修改密码。</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="forgot-modal" hidden>
+  <div class="modal-card">
+    <h3 class="modal-title">忘记密码怎么办？</h3>
+    <p class="modal-text">
+      出于数据安全考虑，系统不提供在线自助找回。请携带学生证 / 工号联系管理员人工核验身份后重置密码；
+      重置结果为<strong>学号后 6 位</strong>，登录后请在「修改密码」页立即更换。
+    </p>
+    <ul class="contact-list">
+      <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
+      <li><span>联系电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
+      <li><span>电子邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
+      <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
+    </ul>
+    <button class="btn btn-primary btn-block" type="button" data-close-modal>我知道了</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var modal = document.getElementById('forgot-modal');
+  var userInput = document.getElementById('username');
+  var passInput = document.getElementById('password');
+
+  document.querySelectorAll('[data-open-modal]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById(btn.dataset.openModal).hidden = false;
+    });
+  });
+  document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+    btn.addEventListener('click', function () { modal.hidden = true; });
+  });
+  if (modal) {
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) { modal.hidden = true; }
+    });
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && modal && !modal.hidden) { modal.hidden = true; }
+  });
+
+  document.querySelectorAll('[data-fill-user]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      userInput.value = btn.dataset.fillUser;
+      passInput.value = btn.dataset.fillPass;
+      passInput.focus();
+    });
+  });
+})();
+</script>
+{% endblock %}
