@@ -51,10 +51,12 @@ EDITABLE_STATUS = ("draft", "returned")
 PROJECT_STATUS_LABELS = {
     "draft": "草稿",
     "pending_review": "待评审",
+    "pending_approval": "待立项审批",
     "approved": "已立项",
-    "rejected": "未通过",
+    "rejected": "不予立项",
     "returned": "已退回",
     "in_progress": "进行中",
+    "final_submitted": "结题待验收",
     "completed": "已结题",
 }
 
@@ -63,12 +65,14 @@ STATUS_TO_STEP = {
     "draft": 0,
     "pending_review": 1,
     "returned": 1,
-    "rejected": 1,
+    "pending_approval": 2,
+    "rejected": 2,
     "approved": 3,
     "in_progress": 3,
+    "final_submitted": 4,
     "completed": 5,
 }
-ERROR_STEP = {"returned": 1, "rejected": 1}
+ERROR_STEP = {"returned": 1, "rejected": 2}
 
 
 def _now() -> str:
@@ -129,6 +133,40 @@ def _load_project(conn: sqlite3.Connection, pid: int) -> dict:
     if row is None:
         abort(404)
     return dict(row)
+
+
+def can_view_project(conn: sqlite3.Connection, project: dict, user: dict) -> bool:
+    """导师与管理员可看全部；其余人须为负责人或已受邀/已加入成员。"""
+    if user["role"] in ("teacher", "admin"):
+        return True
+    if project["leader_id"] == user["id"]:
+        return True
+    return (
+        conn.execute(
+            """
+            SELECT 1 FROM project_members
+            WHERE project_id = ? AND user_id = ? AND invite_status IN ('accepted', 'pending')
+            """,
+            (project["id"], user["id"]),
+        ).fetchone()
+        is not None
+    )
+
+
+def is_project_member(conn: sqlite3.Connection, project: dict, user: dict) -> bool:
+    """负责人或已完成确认（accepted）的成员。"""
+    if project["leader_id"] == user["id"]:
+        return True
+    return (
+        conn.execute(
+            """
+            SELECT 1 FROM project_members
+            WHERE project_id = ? AND user_id = ? AND invite_status = 'accepted'
+            """,
+            (project["id"], user["id"]),
+        ).fetchone()
+        is not None
+    )
 
 
 def build_steps(status: str) -> list[dict]:
@@ -595,19 +633,7 @@ def project_detail(pid: int):
         project = _load_project(conn, pid)
         user = _current_user(conn)
 
-        visible = (
-            user["role"] in ("teacher", "admin")
-            or project["leader_id"] == user["id"]
-            or conn.execute(
-                """
-                SELECT 1 FROM project_members
-                WHERE project_id = ? AND user_id = ? AND invite_status IN ('accepted', 'pending')
-                """,
-                (pid, user["id"]),
-            ).fetchone()
-            is not None
-        )
-        if not visible:
+        if not can_view_project(conn, project, user):
             return _forbidden("您不是该项目成员，无权查看该项目")
 
         members = [
@@ -631,22 +657,88 @@ def project_detail(pid: int):
                 (pid,),
             ).fetchall()
         ]
+        reviews = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT r.*, u.real_name AS reviewer_name
+                FROM reviews r JOIN users u ON u.id = r.reviewer_id
+                WHERE r.project_id = ? ORDER BY r.id DESC
+                """,
+                (pid,),
+            ).fetchall()
+        ]
+        progress_list = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT g.*, u.real_name AS author_name
+                FROM progress_logs g JOIN users u ON u.id = g.author_id
+                WHERE g.project_id = ? ORDER BY g.id DESC
+                """,
+                (pid,),
+            ).fetchall()
+        ]
+        expenses = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM expenses WHERE project_id = ? ORDER BY id DESC", (pid,)
+            ).fetchall()
+        ]
+        used_budget = float(
+            conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE project_id = ?", (pid,)
+            ).fetchone()[0]
+        )
 
-    can_edit = user["id"] == project["leader_id"] and project["status"] in EDITABLE_STATUS
-    can_invite = user["id"] == project["leader_id"] and project["status"] in EDITABLE_STATUS
+    total_budget = float(project["budget_total"])
+    used = round(used_budget, 2)
+    remaining = round(total_budget - used, 2)
+    usage_ratio = round(used / total_budget * 100, 1) if total_budget > 0 else 0.0
+
+    status = project["status"]
+    is_leader = user["id"] == project["leader_id"]
+    is_member = is_leader or any(
+        m["user_id"] == user["id"] and m["invite_status"] == "accepted" for m in members
+    )
+
+    can_edit = is_leader and status in EDITABLE_STATUS
+    can_invite = is_leader and status in EDITABLE_STATUS
     pending_count = sum(1 for m in members if m["invite_status"] == "pending")
+
+    permissions = {
+        "review": user["role"] == "teacher" and status == "pending_review",
+        "approve": user["role"] == "admin" and status == "pending_approval",
+        "progress": is_member and status == "approved",
+        "expense": is_member and status == "approved",
+        "final_submit": is_leader and status == "approved",
+        "final_review": user["role"] == "admin" and status == "final_submitted",
+    }
 
     return render_template(
         "projects/detail.html",
         project=project,
         members=members,
         logs=logs,
+        reviews=reviews,
+        progress_list=progress_list,
+        expenses=expenses,
+        budget={
+            "total": total_budget,
+            "used": used,
+            "remaining": remaining,
+            "ratio": usage_ratio,
+        },
         steps=build_steps(project["status"]),
         can_edit=can_edit,
         can_invite=can_invite,
         pending_count=pending_count,
         member_total=len(members),
         member_limit=MEMBER_LIMIT,
+        permissions=permissions,
+        is_locked=status == "completed",
+        is_member=is_member,
+        is_leader=is_leader,
     )
 
 

@@ -16,6 +16,7 @@ from ai_assistant import ai_bp
 from auth import ROLE_LABELS, auth_bp, login_required
 from db import get_connection, init_db
 from projects import PROJECT_STATUS_LABELS, projects_bp
+from workflow import workflow_bp
 
 DEFAULT_SECRET_KEY = "dachuang-dev-secret-key-2026"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
@@ -35,6 +36,7 @@ def create_app(db_path: str | None = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(ai_bp)
+    app.register_blueprint(workflow_bp)
 
     # ------------------------------------------------------------ 数据小工具 --
 
@@ -285,6 +287,7 @@ def _quick_links(role: str) -> list[dict]:
     ]
     if role == "admin":
         return [
+            {"title": "数据看板", "desc": "立项率、经费执行率与学院汇总", "href": "/admin/analytics", "tone": "teal"},
             {"title": "批次管理", "desc": "开放申报批次、设置单项经费上限", "href": "/admin/batches", "tone": "amber"},
             {"title": "全部项目", "desc": "查看全校申报与立项进展", "href": "/projects", "tone": "teal"},
             {"title": "用户管理", "desc": "查看账号、重置密码", "href": "/admin/users", "tone": "teal"},
@@ -293,7 +296,7 @@ def _quick_links(role: str) -> list[dict]:
         ] + common
     if role == "teacher":
         return [
-            {"title": "待评审项目", "desc": "查看等待评审的申报材料", "href": "/projects?status=pending_review", "tone": "amber"},
+            {"title": "评审中心", "desc": "待评审项目与历史评审记录", "href": "/reviews", "tone": "amber"},
             {"title": "全部项目", "desc": "浏览所有项目与团队成员", "href": "/projects", "tone": "teal"},
             ai_help,
         ] + common

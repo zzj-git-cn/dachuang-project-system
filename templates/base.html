@@ -29,7 +29,13 @@
       {% endif %}
       <a class="nav-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
          href="{{ url_for('ai.qa_page') }}">AI 答疑</a>
+      {% if current_user.role == 'teacher' %}
+      <a class="nav-link{% if request.endpoint == 'workflow.review_list' %} is-active{% endif %}"
+         href="{{ url_for('workflow.review_list') }}">评审中心</a>
+      {% endif %}
       {% if current_user.role == 'admin' %}
+      <a class="nav-link{% if request.endpoint == 'workflow.analytics' %} is-active{% endif %}"
+         href="{{ url_for('workflow.analytics') }}">数据看板</a>
       <a class="nav-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
          href="{{ url_for('projects.admin_batches') }}">批次管理</a>
       <a class="nav-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"

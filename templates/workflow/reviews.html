@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}评审中心 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">评审中心</h1>
+    <p class="page-sub">查看待评审申报并给出评分与结论；推荐立项后进入管理员终审</p>
+  </div>
+  <span class="tag">待评审 {{ pending|length }} 项</span>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">待评审项目</h2>
+    <span class="muted small">按提交时间从早到晚排列</span>
+  </div>
+
+  {% if pending %}
+  <div class="review-grid">
+    {% for p in pending %}
+    <article class="review-card">
+      <div class="review-card-head">
+        <h3 class="review-card-title">{{ p.title }}</h3>
+        <span class="status status-pending_review">待评审</span>
+      </div>
+      <p class="review-card-meta">
+        {{ p.leader_name }} · {{ p.leader_college }} · {{ p.category }}
+      </p>
+      <dl class="review-card-info">
+        <div><dt>所属批次</dt><dd>{{ p.batch_name }}</dd></div>
+        <div><dt>申请经费</dt><dd>{{ p.budget_total | money }}</dd></div>
+        <div><dt>团队人数</dt><dd>{{ p.member_count }} 人</dd></div>
+        <div><dt>提交时间</dt><dd>{{ p.created_at }}</dd></div>
+      </dl>
+      <a class="btn btn-sm btn-primary" href="{{ url_for('projects.project_detail', pid=p.id) }}">
+        查看材料并评审
+      </a>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card empty-state">
+    <p>当前没有待评审的项目。</p>
+    <p class="muted small">学生提交申报后会出现在这里。</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">历史评审记录</h2>
+    <span class="muted small">最近 50 条</span>
+  </div>
+
+  {% if history %}
+  <div class="card">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>项目</th>
+            <th>评审人</th>
+            <th class="num">评分</th>
+            <th>结论</th>
+            <th>评审意见</th>
+            <th>时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in history %}
+          <tr>
+            <td class="cell-title">
+              <a href="{{ url_for('projects.project_detail', pid=r.project_id) }}">{{ r.project_title }}</a>
+            </td>
+            <td>{{ r.reviewer_name }}</td>
+            <td class="num">{{ r.score }}</td>
+            <td>
+              {% if r.decision == 'recommend' %}
+              <span class="status status-approved">推荐立项</span>
+              {% else %}
+              <span class="status status-returned">退回修改</span>
+              {% endif %}
+            </td>
+            <td class="muted">{{ r.comment }}</td>
+            <td class="muted">{{ r.created_at }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="card empty-state"><p>还没有评审记录。</p></div>
+  {% endif %}
+</section>
+{% endblock %}

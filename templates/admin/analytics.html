@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}数据看板 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">数据看板</h1>
+    <p class="page-sub">全部数值直接来自数据库聚合，图表为纯内联 SVG，不依赖任何外部资源</p>
+  </div>
+  <a class="btn btn-outline" href="{{ url_for('workflow.export_csv') }}">导出 CSV</a>
+</div>
+
+<section class="kpi-grid">
+  <article class="kpi-card">
+    <span class="kpi-label">项目总数</span>
+    <strong class="kpi-value">{{ kpi.total }}</strong>
+    <span class="kpi-hint">全部批次累计</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">已立项</span>
+    <strong class="kpi-value">{{ kpi.approved }}</strong>
+    <span class="kpi-hint">立项率 {{ kpi.approve_rate }}%</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">已结题</span>
+    <strong class="kpi-value">{{ kpi.completed }}</strong>
+    <span class="kpi-hint">通过结题验收</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">批准总经费</span>
+    <strong class="kpi-value">{{ kpi.budget | money }}</strong>
+    <span class="kpi-hint">已立项项目预算合计</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">已用经费</span>
+    <strong class="kpi-value">{{ kpi.used | money }}</strong>
+    <span class="kpi-hint">执行率 {{ kpi.execution_rate }}%</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">剩余经费</span>
+    <strong class="kpi-value">{{ kpi.remaining | money }}</strong>
+    <span class="kpi-hint">已用 + 剩余 = 总预算</span>
+  </article>
+</section>
+
+<div class="layout-2col">
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">按项目类别分布</h2>
+      <span class="muted small">单位：个项目</span>
+    </div>
+    <svg class="chart" viewBox="0 0 {{ category_chart.width }} {{ category_chart.height }}" role="img"
+         aria-label="按项目类别的项目数量柱状图">
+      <line x1="{{ category_chart.left }}" y1="{{ category_chart.baseline }}"
+            x2="{{ category_chart.right }}" y2="{{ category_chart.baseline }}"
+            stroke="#dbe5f0" stroke-width="1"/>
+      {% for item in category_chart['items'] %}
+      <rect x="{{ item.x }}" y="{{ item.y }}" width="{{ item.w }}" height="{{ item.h }}"
+            rx="6" fill="{{ item.tone }}" opacity="0.92"/>
+      <text x="{{ item.cx }}" y="{{ item.value_y }}" text-anchor="middle"
+            class="chart-value">{{ item.value }}</text>
+      <text x="{{ item.cx }}" y="{{ item.label_y }}" text-anchor="middle"
+            class="chart-label">{{ item.label }}</text>
+      {% endfor %}
+    </svg>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">按项目状态分布</h2>
+      <span class="muted small">单位：个项目</span>
+    </div>
+    <svg class="chart" viewBox="0 0 {{ status_chart.width }} {{ status_chart.height }}" role="img"
+         aria-label="按项目状态的项目数量条形图">
+      {% for item in status_chart['items'] %}
+      <text x="0" y="{{ item.y + 17 }}" class="chart-label-left">{{ item.label }}</text>
+      <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ status_chart.usable }}"
+            height="{{ item.row_h }}" rx="6" fill="#eef3fa"/>
+      <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ item.w }}"
+            height="{{ item.row_h }}" rx="6" fill="#1d63d6" opacity="0.9"/>
+      <text x="{{ status_chart.label_w + status_chart.usable + 8 }}" y="{{ item.y + 17 }}"
+            class="chart-value-left">{{ item.value }}</text>
+      {% endfor %}
+    </svg>
+  </section>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2 class="section-title">按学院汇总</h2>
+    <span class="muted small">按项目负责人所属学院归集</span>
+  </div>
+  <div class="card">
+    {% if colleges %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>学院</th>
+            <th class="num">项目数</th>
+            <th class="num">已立项</th>
+            <th class="num">批准预算</th>
+            <th class="num">已用经费</th>
+            <th class="num">剩余</th>
+            <th class="num">执行率</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in colleges %}
+          <tr>
+            <td class="cell-title">{{ row.college }}</td>
+            <td class="num">{{ row.total }}</td>
+            <td class="num">{{ row.approved }}</td>
+            <td class="num">{{ row.budget | money }}</td>
+            <td class="num">{{ row.used | money }}</td>
+            <td class="num">{{ row.remaining | money }}</td>
+            <td class="num">{{ row.rate }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><p>暂无项目数据。</p></div>
+    {% endif %}
+  </div>
+</section>
+
+<p class="muted small">
+  导出文件为 UTF-8 BOM 编码，可直接用 Windows Excel 打开；字段与页面口径完全一致。
+</p>
+{% endblock %}

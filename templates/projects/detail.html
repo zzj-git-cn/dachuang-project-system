@@ -31,7 +31,15 @@
 </div>
 {% elif project.status == 'rejected' %}
 <div class="notice notice--danger">
-  该申报未通过立项评审，如有疑问请联系指导教师或学院管理员。
+  该申报未通过立项审批，项目已终止。如有疑问请联系指导教师或学院管理员。
+</div>
+{% elif project.status == 'final_submitted' %}
+<div class="notice notice--info">
+  结题报告已提交，等待管理员验收；验收期间项目暂停新增进度与经费。
+</div>
+{% elif is_locked %}
+<div class="notice notice--success">
+  项目已通过结题验收并归档，全部编辑、邀请、进度、经费与结题入口均已锁定，仅保留查阅。
 </div>
 {% endif %}
 
@@ -83,6 +91,152 @@
       <p class="muted">尚未上传申报书附件。{% if can_edit %}可在编辑页补充上传。{% endif %}</p>
       {% endif %}
     </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">经费使用</h2>
+        <span class="muted small">已用 + 剩余 = 批准总预算</span>
+      </div>
+      <div class="budget-grid">
+        <div class="budget-item">
+          <span>批准总预算</span>
+          <strong>{{ budget.total | money }}</strong>
+        </div>
+        <div class="budget-item">
+          <span>已用经费</span>
+          <strong class="text-blue">{{ budget.used | money }}</strong>
+        </div>
+        <div class="budget-item">
+          <span>剩余经费</span>
+          <strong class="{{ 'text-danger' if budget.remaining <= 0 else 'text-green' }}">{{ budget.remaining | money }}</strong>
+        </div>
+      </div>
+      <div class="progress" title="使用率 {{ budget.ratio }}%">
+        <span style="width: {{ [budget.ratio, 100] | min }}%" class="{{ 'is-warn' if budget.ratio >= 80 }}"></span>
+      </div>
+      <p class="muted small">使用率 {{ budget.ratio }}%</p>
+
+      {% if expenses %}
+      <div class="table-wrap table-wrap--compact">
+        <table class="table">
+          <thead>
+            <tr><th>支出科目</th><th class="num">金额</th><th>凭证说明</th><th>登记时间</th></tr>
+          </thead>
+          <tbody>
+            {% for e in expenses %}
+            <tr>
+              <td class="cell-title">{{ e.item_name }}</td>
+              <td class="num">{{ e.amount | money }}</td>
+              <td class="muted">{{ e.receipt_note or '—' }}</td>
+              <td class="muted">{{ e.created_at }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted small">尚未登记任何支出。</p>
+      {% endif %}
+
+      {% if permissions.expense %}
+      <div class="divider"></div>
+      <h3 class="sub-title">登记支出</h3>
+      <form method="post" action="{{ url_for('workflow.add_expense', pid=project.id) }}" class="form form--tight">
+        <div class="form-grid">
+          <label class="field">
+            <span class="field-label">支出科目</span>
+            <input class="input" type="text" name="item_name" placeholder="例如 传感器与主控模块采购" required>
+          </label>
+          <label class="field">
+            <span class="field-label">金额（元） <em>不得超过剩余 {{ budget.remaining | money }}</em></span>
+            <input class="input" type="number" name="amount" step="0.01" min="0.01" required>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">凭证说明 <em>选填</em></span>
+          <input class="input" type="text" name="receipt_note" placeholder="发票号、采购渠道等">
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">登记支出</button>
+      </form>
+      {% elif project.status == 'completed' %}
+      <p class="muted small">项目已结题，经费台账锁定。</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">进度日志</h2>
+        <span class="muted small">{{ progress_list|length }} 条</span>
+      </div>
+
+      {% if progress_list %}
+      <ul class="timeline">
+        {% for g in progress_list %}
+        <li class="timeline-item">
+          <span class="timeline-dot"></span>
+          <div class="timeline-body">
+            <div class="timeline-head">
+              <strong>{{ g.stage_title }}</strong>
+              <span class="muted small">{{ g.created_at }}</span>
+            </div>
+            <p class="timeline-text">{{ g.content }}</p>
+            <span class="timeline-actor">{{ g.author_name }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small">还没有进度记录。</p>
+      {% endif %}
+
+      {% if permissions.progress %}
+      <div class="divider"></div>
+      <h3 class="sub-title">新增进度</h3>
+      <form method="post" action="{{ url_for('workflow.add_progress', pid=project.id) }}" class="form form--tight">
+        <label class="field">
+          <span class="field-label">阶段标题</span>
+          <input class="input" type="text" name="stage_title" placeholder="例如 第二章：原型开发与联调" required>
+        </label>
+        <label class="field">
+          <span class="field-label">进展内容</span>
+          <textarea class="input textarea" name="content" rows="3" placeholder="本阶段完成了什么、遇到什么问题" required></textarea>
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">记录进度</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">评审记录</h2>
+      {% if reviews %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>评审人</th><th class="num">评分</th><th>结论</th><th>意见</th><th>时间</th></tr>
+          </thead>
+          <tbody>
+            {% for r in reviews %}
+            <tr>
+              <td class="cell-title">{{ r.reviewer_name }}</td>
+              <td class="num">{{ r.score }}</td>
+              <td>
+                {% if r.decision == 'recommend' %}
+                <span class="status status-approved">推荐立项</span>
+                {% else %}
+                <span class="status status-returned">退回修改</span>
+                {% endif %}
+              </td>
+              <td class="muted">{{ r.comment }}</td>
+              <td class="muted">{{ r.created_at }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted small">尚无评审记录。</p>
+      {% endif %}
+    </section>
   </div>
 
   <div class="stack">
@@ -118,11 +272,107 @@
         <button class="btn btn-sm btn-primary" type="submit">邀请队友</button>
       </form>
       <p class="muted small">
-        对方需已注册系统；团队成员（含待确认邀请）上限 {{ member_limit }} 人。
+        团队成员（含待确认邀请）上限 {{ member_limit }} 人。
         {% if pending_count %}当前有 {{ pending_count }} 条邀请待对方确认。{% endif %}
       </p>
       {% endif %}
     </section>
+
+    {% if permissions.review %}
+    <section class="card card--accent">
+      <h2 class="card-title">导师评审</h2>
+      <p class="muted small">推荐立项将进入管理员终审；退回将回到学生可编辑状态。</p>
+      <form method="post" action="{{ url_for('workflow.submit_review', pid=project.id) }}" class="form form--tight">
+        <label class="field">
+          <span class="field-label">评分 <em>0–100 整数</em></span>
+          <input class="input" type="number" name="score" min="0" max="100" step="1" required>
+        </label>
+        <label class="field">
+          <span class="field-label">评审结论</span>
+          <select class="input" name="decision" required>
+            <option value="recommend">推荐立项</option>
+            <option value="reject">退回修改</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">评审意见</span>
+          <textarea class="input textarea" name="comment" rows="3" placeholder="指出亮点与不足" required></textarea>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">提交评审</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if permissions.approve %}
+    <section class="card card--accent">
+      <h2 class="card-title">立项终审</h2>
+      <p class="muted small">导师已推荐立项，请确认是否批准。</p>
+      <form method="post" action="{{ url_for('workflow.approve_project', pid=project.id) }}" class="form form--tight">
+        <label class="field">
+          <span class="field-label">审批结论</span>
+          <select class="input" name="decision" required>
+            <option value="approve">批准立项</option>
+            <option value="reject">不予立项</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">审批备注 <em>选填</em></span>
+          <textarea class="input textarea" name="note" rows="2" placeholder="经费核定说明等"></textarea>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">提交审批</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if project.final_report_name %}
+    <section class="card">
+      <h2 class="card-title">结题报告</h2>
+      <div class="attachment-row">
+        <span class="file-badge">{{ project.final_report_name.rsplit('.', 1)[-1] | upper if '.' in project.final_report_name else 'FILE' }}</span>
+        <div class="attachment-meta">
+          <strong>{{ project.final_report_name }}</strong>
+          <span class="muted small">项目负责人提交的结题材料</span>
+        </div>
+        <a class="btn btn-sm btn-outline" href="{{ url_for('workflow.download_final_report', pid=project.id) }}">下载</a>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if permissions.final_submit %}
+    <section class="card card--accent">
+      <h2 class="card-title">提交结题</h2>
+      <p class="muted small">上传结题报告后进入管理员验收，期间不可再记进度与经费。</p>
+      <form method="post" action="{{ url_for('workflow.submit_final', pid=project.id) }}"
+            enctype="multipart/form-data" class="form form--tight">
+        <label class="field">
+          <span class="field-label">结题报告 <em>.pdf / .docx / .png / .jpg，≤10MB</em></span>
+          <input class="input input-file" type="file" name="final_report" accept=".pdf,.docx,.png,.jpg" required>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">提交结题报告</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if permissions.final_review %}
+    <section class="card card--accent">
+      <h2 class="card-title">结题验收</h2>
+      <p class="muted small">通过后项目转为只读归档；退回则回到「已立项」继续完善。</p>
+      <form method="post" action="{{ url_for('workflow.final_review', pid=project.id) }}" class="form form--tight">
+        <label class="field">
+          <span class="field-label">验收结论</span>
+          <select class="input" name="decision" required>
+            <option value="pass">验收通过并归档</option>
+            <option value="return">退回补充</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">验收备注 <em>选填</em></span>
+          <textarea class="input textarea" name="note" rows="2"></textarea>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">提交验收</button>
+      </form>
+    </section>
+    {% endif %}
 
     <section class="card">
       <h2 class="card-title">操作时间线</h2>

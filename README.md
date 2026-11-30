@@ -56,12 +56,13 @@ dachuang_system/
 ├── app.py                  # 应用工厂：蓝图装配、上下文注入、首页、错误页
 ├── auth.py                 # 认证与权限：登录 / 注册 / 改密 / 用户与名册管理
 ├── projects.py             # 项目域：批次、申报、详情、组队邀请、通知中心
+├── workflow.py             # 流程域：评审、立项、进度经费、结题验收、数据看板
 ├── ai_assistant.py         # AI 域：三级降级调用器、申报预审、政策答疑、配置页
 ├── db.py                   # 数据层：连接、建表、索引、种子数据
 ├── requirements.txt        # 依赖清单
 ├── README.md               # 项目说明
 ├── static/css/style.css    # 全站样式（纯离线，不引用任何 CDN）
-├── templates/              # Jinja2 模板：base / login / projects/ / admin/ / ai/
+├── templates/              # Jinja2 模板：base / login / projects/ / admin/ / ai/ / workflow/
 ├── static/templates/       # 申报书 .docx 模板（zipfile 手写 OOXML 生成）
 ├── data/                   # SQLite 数据库文件目录（.db 不入库）
 ├── uploads/                # 立项书、结题报告等上传文件目录（不入库）
@@ -125,7 +126,17 @@ dachuang_system/
 - [x] 管理员配置页：三级模式切换、DeepSeek / 百炼预设、密钥留空保持不变、联系方式实时同步
 - [x] 57 项 `test_client` 用例全部通过（含双不可达降级与 403 / 401 校验）
 
+## 第 5 步完成内容
+
+- [x] `workflow.py`：导师评审 → 管理员立项 → 中期执行 → 结题验收完整状态机
+- [x] 评审：0–100 整数评分、非空意见、推荐立项 / 退回修改，写入评审记录、审计与站内通知
+- [x] 立项终审：仅对 `pending_approval` 生效，批准 / 不予立项 + 审批备注
+- [x] 中期：进度日志与经费登记，实时 `SUM(amount)` 防超支，超额精确到分拦截且不入库
+- [x] 结题：报告上传（UUID 落盘、格式与大小白名单）、管理员验收通过 → `completed` 只读锁定
+- [x] 数据看板：6 张 KPI、内联 SVG 柱状图 / 条形图、学院汇总，零外部依赖
+- [x] CSV 导出：`text/csv; charset=utf-8-sig` + BOM，14 列字段与页面口径一致
+- [x] 66 项 `test_client` 全生命周期用例全部通过
+
 ## 后续计划
 
-1. **第 5 步**：教师评审打分、进度记录、经费台账与结题验收
-2. **第 6 步**：pytest 用例统一沉淀到 `tests/` 并接入回归
+1. **第 6 步**：pytest 用例统一沉淀到 `tests/` 并接入回归，收尾清理
