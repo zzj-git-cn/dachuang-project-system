@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import subprocess
 import time
 from datetime import datetime
 
@@ -190,14 +191,56 @@ DEMO_USERS = [
 ]
 
 DEFAULT_SETTINGS = [
+    ("ai_mode", "auto"),
     ("ai_api_base", ""),
     ("ai_api_key", ""),
     ("ai_model", "deepseek-chat"),
+    ("ollama_base", "http://127.0.0.1:11434/v1"),
+    ("ollama_model", ""),  # 由 detect_ollama_model() 填充
     ("human_contact_name", "创新创业学院教务办（王老师）"),
     ("human_contact_phone", "020-88886666"),
     ("human_contact_email", "dachuang@gcu.edu.cn"),
     ("human_contact_office", "行政楼 305 室（工作日 9:00-17:00）"),
 ]
+
+AI_MODE_FALLBACK_MODEL = "deepseek-r1:8b"
+_ollama_model_cache: str | None = None
+
+
+def detect_ollama_model() -> str:
+    """探测本机已安装的 deepseek/qwen 模型，取第一个；失败则回落默认值。"""
+    global _ollama_model_cache
+    if _ollama_model_cache is not None:
+        return _ollama_model_cache
+
+    try:
+        result = subprocess.run(
+            ["ollama", "list"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode == 0:
+            for line in (result.stdout or "").splitlines()[1:]:
+                name = line.split()[0].strip() if line.strip() else ""
+                if name and ("deepseek" in name.lower() or "qwen" in name.lower()):
+                    _ollama_model_cache = name
+                    return name
+    except Exception:  # 未安装 / 未启动 / 超时，一律静默降级
+        pass
+
+    _ollama_model_cache = AI_MODE_FALLBACK_MODEL
+    return _ollama_model_cache
+
+
+def default_settings() -> list[tuple[str, str]]:
+    """当前版本的默认配置项（含动态探测的 ollama_model）。"""
+    return [
+        (key, detect_ollama_model() if key == "ollama_model" else value)
+        for key, value in DEFAULT_SETTINGS
+    ]
 
 
 def _now() -> str:
@@ -247,6 +290,9 @@ def init_db(db_path: str | None = None) -> str:
         if _is_empty(conn):
             _seed(conn)
 
+        # 幂等补全默认配置：老库升级时只新增缺失键，绝不覆盖管理员已改的值
+        _ensure_settings(conn)
+
         conn.commit()
     finally:
         conn.close()
@@ -257,6 +303,14 @@ def init_db(db_path: str | None = None) -> str:
 def _is_empty(conn: sqlite3.Connection) -> bool:
     """只要 users 表没有数据，就认为是全新库，需要灌种子。"""
     return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def _ensure_settings(conn: sqlite3.Connection) -> None:
+    """补全缺失的 system_settings 默认项（幂等，不覆盖已有值）。"""
+    conn.executemany(
+        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+        default_settings(),
+    )
 
 
 def _seed(conn: sqlite3.Connection) -> None:
@@ -295,11 +349,6 @@ def _seed(conn: sqlite3.Connection) -> None:
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (BATCH_NAME, "2026-03-01", "2026-12-31", 10000.0, 1, "2026-03-01 08:30:00"),
-    )
-
-    conn.executemany(
-        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
-        DEFAULT_SETTINGS,
     )
 
     user_id = {

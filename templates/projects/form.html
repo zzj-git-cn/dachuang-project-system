@@ -9,7 +9,7 @@
       {% if mode == 'edit' %}
         当前状态为「{{ status_labels.get(project.status, project.status) }}」，可修改后重新提交评审
       {% else %}
-        请先下载标准申报书模板，填写完成后随项目一并上传
+        请先下载标准申报书模板，填写完成后随项目一并上传；右侧 AI 体检可实时指出格式缺陷
       {% endif %}
     </p>
   </div>
@@ -22,73 +22,125 @@
     下载标准申报书模板 (.docx)
   </a>
   <button class="btn btn-soft" type="button" id="fill-sample">一键填入合规示例</button>
-  <span class="muted small">
-    模板内含项目基本信息表、立项依据、研究内容、进度安排与经费预算说明五部分
-  </span>
+  <span class="muted small">模板内含项目基本信息表、立项依据、研究内容、进度安排与经费预算说明五部分</span>
 </div>
 
-<div class="card">
-  <form method="post" enctype="multipart/form-data" class="form" id="project-form"
-        action="{{ url_for('projects.edit_project', pid=project.id) if mode == 'edit' else url_for('projects.new_project') }}">
-    <div class="form-grid">
+<div class="layout-2col layout-2col--form">
+  <section class="card">
+    <form method="post" enctype="multipart/form-data" class="form" id="project-form"
+          action="{{ url_for('projects.edit_project', pid=project.id) if mode == 'edit' else url_for('projects.new_project') }}">
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">所属批次</span>
+          <select class="input" name="batch_id" id="batch_id" required>
+            <option value="">请选择开放批次</option>
+            {% for b in batches %}
+            <option value="{{ b.id }}" {% if form.batch_id == b.id|string %}selected{% endif %}>
+              {{ b.name }}（{{ b.start_date }} ~ {{ b.end_date }}，单项上限 {{ b.max_budget | money }}）
+            </option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">项目类型</span>
+          <select class="input" name="category" id="category" required>
+            {% for c in categories %}
+            <option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+
       <label class="field">
-        <span class="field-label">所属批次</span>
-        <select class="input" name="batch_id" required>
-          <option value="">请选择开放批次</option>
-          {% for b in batches %}
-          <option value="{{ b.id }}" {% if form.batch_id == b.id|string %}selected{% endif %}>
-            {{ b.name }}（{{ b.start_date }} ~ {{ b.end_date }}，单项上限 {{ b.max_budget | money }}）
-          </option>
-          {% endfor %}
-        </select>
+        <span class="field-label">项目名称 <em>建议 6–40 字，突出创新点</em></span>
+        <input class="input" type="text" name="title" id="title" maxlength="120" value="{{ form.title }}"
+               placeholder="例如：面向校园场景的智能垃圾分类引导系统" required>
       </label>
+
       <label class="field">
-        <span class="field-label">项目类型</span>
-        <select class="input" name="category" required>
-          {% for c in categories %}
-          <option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>
-          {% endfor %}
-        </select>
+        <span class="field-label">项目简介 <em>提交评审时不少于 50 字，120 字以上更佳</em></span>
+        <textarea class="input textarea" name="summary" id="summary" rows="6"
+                  placeholder="请说明项目背景、拟解决的问题、技术路线与预期成果">{{ form.summary }}</textarea>
+        <span class="field-hint"><span id="summary-count">{{ form.summary|length }}</span> 字</span>
       </label>
+
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">申请经费（元） <em>须大于 0 且不超过批次上限</em></span>
+          <input class="input" type="number" name="budget_total" id="budget_total" step="0.01" min="0"
+                 value="{{ form.budget_total }}" placeholder="例如 6800">
+        </label>
+        <label class="field">
+          <span class="field-label">申报书附件 <em>可选，.pdf / .docx / .png / .jpg，≤ 10MB</em></span>
+          <input class="input input-file" type="file" name="attachment" id="attachment"
+                 accept=".pdf,.docx,.png,.jpg,application/pdf">
+          {% if mode == 'edit' and project.attachment_name %}
+          <span class="field-hint">当前附件：{{ project.attachment_name }}（重新上传将覆盖）</span>
+          {% endif %}
+        </label>
+      </div>
+
+      <div class="form-actions form-actions--end">
+        <button class="btn btn-outline" type="submit" name="action" value="draft">保存草稿</button>
+        <button class="btn btn-primary" type="submit" name="action" value="submit">提交评审</button>
+      </div>
+      <p class="muted small">
+        提交评审后将进入「待评审」状态，期间不可自行修改；若被导师退回（returned）可再次编辑并重新提交。
+      </p>
+    </form>
+  </section>
+
+  <aside class="card ai-panel" id="precheck-panel"
+         data-member-count="{{ member_count }}"
+         data-has-attachment="{{ 'true' if has_attachment else 'false' }}">
+    <div class="ai-panel-head">
+      <h2 class="card-title">AI 申报体检</h2>
+      <span class="mode-badge mode-local" id="ai-mode-badge">内置智能引擎</span>
+    </div>
+    <p class="ai-sub">6 项格式与合规诊断，结果由内置规则引擎确定性计算</p>
+
+    <div class="score-wrap">
+      <div class="score-ring" id="score-ring" style="--pct: 0; --ring: #cbd7e8;">
+        <div class="score-inner">
+          <span class="score-value" id="score-value">--</span>
+          <span class="score-unit">分</span>
+        </div>
+      </div>
+      <div class="score-meta">
+        <strong id="score-level">等待体检</strong>
+        <span class="muted small" id="score-hint">填写左侧表单后点击「开始体检」</span>
+      </div>
     </div>
 
-    <label class="field">
-      <span class="field-label">项目名称 <em>建议 20 字以内，突出创新点</em></span>
-      <input class="input" type="text" name="title" maxlength="120" value="{{ form.title }}"
-             placeholder="例如：面向校园场景的智能垃圾分类引导系统" required>
-    </label>
+    <ul class="check-list" id="check-list">
+      <li class="check-item check-item--empty">
+        <span class="check-dot"></span>
+        <div class="check-body"><strong>尚未体检</strong><span>点击下方按钮生成诊断报告</span></div>
+      </li>
+    </ul>
 
-    <label class="field">
-      <span class="field-label">项目简介 <em>提交评审时不少于 50 字</em></span>
-      <textarea class="input textarea" name="summary" id="summary" rows="6"
-                placeholder="请说明项目背景、拟解决的问题、技术路线与预期成果">{{ form.summary }}</textarea>
-      <span class="field-hint"><span id="summary-count">{{ form.summary|length }}</span> 字</span>
-    </label>
-
-    <div class="form-grid">
-      <label class="field">
-        <span class="field-label">申请经费（元） <em>须大于 0 且不超过批次上限</em></span>
-        <input class="input" type="number" name="budget_total" step="0.01" min="0"
-               value="{{ form.budget_total }}" placeholder="例如 6800">
-      </label>
-      <label class="field">
-        <span class="field-label">申报书附件 <em>可选，.pdf / .docx / .png / .jpg，≤ 10MB</em></span>
-        <input class="input input-file" type="file" name="attachment"
-               accept=".pdf,.docx,.png,.jpg,application/pdf">
-        {% if mode == 'edit' and project.attachment_name %}
-        <span class="field-hint">当前附件：{{ project.attachment_name }}（重新上传将覆盖）</span>
-        {% endif %}
-      </label>
+    <div class="ai-block" id="ai-advice-block" hidden>
+      <h3 class="ai-block-title">大模型深度建议</h3>
+      <p class="ai-block-text" id="ai-advice"></p>
     </div>
 
-    <div class="form-actions form-actions--end">
-      <button class="btn btn-outline" type="submit" name="action" value="draft">保存草稿</button>
-      <button class="btn btn-primary" type="submit" name="action" value="submit">提交评审</button>
+    <div class="ai-block" id="rule-advice-block">
+      <h3 class="ai-block-title">改进建议</h3>
+      <ul class="advice-list" id="rule-advice"></ul>
     </div>
-    <p class="muted small">
-      提交评审后将进入「待评审」状态，期间不可自行修改；若被导师退回（returned）可再次编辑并重新提交。
+
+    <p class="ai-notice" id="ai-notice" hidden></p>
+
+    <div class="ai-actions">
+      <button class="btn btn-primary btn-block" type="button" id="btn-precheck">开始体检</button>
+      <button class="btn btn-ghost btn-block btn-sm" type="button" id="btn-precheck-deep">
+        获取大模型深度建议
+      </button>
+    </div>
+    <p class="muted small ai-foot">
+      体检结果仅供参考，正式评审以指导教师与学院意见为准。
     </p>
-  </form>
+  </aside>
 </div>
 {% endblock %}
 
@@ -96,7 +148,6 @@
 <script>
 (function () {
   var SAMPLE = {
-    batchFallback: "",
     title: "面向校园场景的智能垃圾分类引导系统",
     category: "创新训练项目",
     summary: "针对校园生活垃圾投放准确率低、人工督导成本高、宣传效果难以量化的问题，本项目拟融合轻量化卷积神经网络与红外测距传感节点，"
@@ -106,28 +157,136 @@
     budget: "6800"
   };
 
-  var titleInput = document.querySelector('input[name="title"]');
-  var categoryInput = document.querySelector('select[name="category"]');
-  var summaryInput = document.getElementById('summary');
-  var budgetInput = document.querySelector('input[name="budget_total"]');
-  var counter = document.getElementById('summary-count');
+  var $ = function (id) { return document.getElementById(id); };
+  var titleInput = $('title'), summaryInput = $('summary'), budgetInput = $('budget_total');
+  var categoryInput = $('category'), batchInput = $('batch_id'), fileInput = $('attachment');
+  var counter = $('summary-count');
 
   function refreshCount() {
     if (counter && summaryInput) { counter.textContent = summaryInput.value.length; }
   }
   if (summaryInput) { summaryInput.addEventListener('input', refreshCount); }
 
-  var fillBtn = document.getElementById('fill-sample');
-  if (fillBtn) {
-    fillBtn.addEventListener('click', function () {
+  if ($('fill-sample')) {
+    $('fill-sample').addEventListener('click', function () {
       titleInput.value = SAMPLE.title;
       categoryInput.value = SAMPLE.category;
       summaryInput.value = SAMPLE.summary;
       budgetInput.value = SAMPLE.budget;
       refreshCount();
-      titleInput.focus();
+      runPrecheck(false);
     });
   }
+
+  var panel = $('precheck-panel');
+  var memberCount = parseInt(panel.dataset.memberCount || '1', 10);
+  var hasAttachmentServer = panel.dataset.hasAttachment === 'true';
+  var STATUS_TEXT = { pass: '通过', warn: '提醒', fail: '不通过' };
+  var STATUS_COLOR = { pass: '#0f8a63', warn: '#c07a12', fail: '#c0392b' };
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function setBusy(busy, label) {
+    var btn = $('btn-precheck'), deep = $('btn-precheck-deep');
+    btn.disabled = busy;
+    deep.disabled = busy;
+    btn.textContent = busy ? (label || '体检中…') : '开始体检';
+  }
+
+  function render(data) {
+    var ring = $('score-ring');
+    ring.style.setProperty('--pct', data.score);
+    ring.style.setProperty('--ring', data.score >= 80 ? '#1d6fd6' : (data.score >= 60 ? '#d99a20' : '#c0392b'));
+    $('score-value').textContent = data.score;
+    $('score-level').textContent = data.level || '';
+    $('score-hint').textContent = data.batch_name ? ('批次：' + data.batch_name) : '';
+    $('score-hint').textContent = data.handoff ? '' : ($('score-hint').textContent || '6 项指标已诊断');
+
+    var badge = $('ai-mode-badge');
+    badge.textContent = data.mode_label || '内置智能引擎';
+    badge.className = 'mode-badge mode-' + (data.mode || 'local');
+
+    var list = $('check-list');
+    list.innerHTML = '';
+    (data.items || []).forEach(function (it) {
+      var li = document.createElement('li');
+      li.className = 'check-item check-item--' + it.status;
+      li.innerHTML = '<span class="check-dot"></span>'
+        + '<div class="check-body"><strong>' + esc(it.label) + '</strong><span>' + esc(it.detail) + '</span></div>'
+        + '<span class="check-tag">' + (STATUS_TEXT[it.status] || '') + '</span>';
+      list.appendChild(li);
+    });
+
+    var advice = $('rule-advice');
+    advice.innerHTML = '';
+    (data.advice || []).forEach(function (text) {
+      var li = document.createElement('li');
+      li.textContent = text;
+      advice.appendChild(li);
+    });
+    $('rule-advice-block').hidden = !(data.advice && data.advice.length);
+
+    var block = $('ai-advice-block');
+    if (data.ai_advice) {
+      block.hidden = false;
+      $('ai-advice').textContent = data.ai_advice;
+    } else {
+      block.hidden = true;
+    }
+
+    var notice = $('ai-notice');
+    if (data.fallback_notice) {
+      notice.hidden = false;
+      notice.textContent = data.fallback_notice;
+    } else {
+      notice.hidden = true;
+    }
+  }
+
+  function collect(deep) {
+    var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+    return {
+      title: titleInput.value,
+      summary: summaryInput.value,
+      category: categoryInput.value,
+      budget: budgetInput.value,
+      batch_id: batchInput.value || null,
+      member_count: memberCount,
+      has_attachment: hasFile || hasAttachmentServer,
+      deep: !!deep
+    };
+  }
+
+  function runPrecheck(deep) {
+    setBusy(true, deep ? '大模型分析中…' : '体检中…');
+    fetch('{{ url_for("ai.api_precheck") }}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(collect(deep))
+    }).then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        if (!data.ok) {
+          $('ai-notice').hidden = false;
+          $('ai-notice').textContent = data.error || '体检服务暂时不可用';
+          return;
+        }
+        render(data);
+      })
+      .catch(function () {
+        $('ai-notice').hidden = false;
+        $('ai-notice').textContent = '体检服务暂时不可用，请稍后重试。';
+      })
+      .finally(function () { setBusy(false); });
+  }
+
+  $('btn-precheck').addEventListener('click', function () { runPrecheck(false); });
+  $('btn-precheck-deep').addEventListener('click', function () { runPrecheck(true); });
+
+  refreshCount();
+  if (batchInput.value) { runPrecheck(false); }
 })();
 </script>
 {% endblock %}

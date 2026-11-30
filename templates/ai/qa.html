@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}AI 政策答疑 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">AI 政策答疑</h1>
+    <p class="page-sub">
+      覆盖申报流程、材料规范、经费报销等常见问题；答不准时绝不编造，自动转人工
+    </p>
+  </div>
+  <span class="tag">已收录 {{ faq_count }} 条大创政策问答</span>
+</div>
+
+<div class="layout-2col">
+  <section class="card">
+    <div class="qa-tabs" role="tablist">
+      {% for c in categories %}
+      <button type="button" class="qa-tab{% if loop.first %} is-active{% endif %}"
+              data-category="{{ c.key }}" role="tab">{{ c.title }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="qa-quick" id="qa-quick"></div>
+
+    <form class="qa-input" id="qa-form">
+      <input class="input" id="qa-question" type="text" maxlength="200"
+             placeholder="输入你的问题，例如：项目经费上限是多少？" required autocomplete="off">
+      <button class="btn btn-primary" type="submit" id="qa-submit">提问</button>
+    </form>
+
+    <div class="qa-answer" id="qa-answer" hidden>
+      <div class="qa-answer-head">
+        <span class="qa-answer-title">AI 回答</span>
+        <span class="mode-badge mode-local" id="qa-mode">内置智能引擎</span>
+      </div>
+      <p class="qa-answer-text" id="qa-text"></p>
+      <p class="qa-answer-match muted small" id="qa-match" hidden></p>
+      <p class="qa-notice" id="qa-notice" hidden></p>
+
+      <div class="handoff-card" id="qa-handoff" hidden>
+        <div class="handoff-head">
+          <span class="handoff-icon">!</span>
+          <div>
+            <strong>已为你转接人工咨询</strong>
+            <p class="muted small">AI 不对该问题作推断，请通过以下方式联系教务办老师</p>
+          </div>
+        </div>
+        <ul class="contact-list contact-list--stacked" id="qa-handoff-contact"></ul>
+      </div>
+    </div>
+  </section>
+
+  <aside class="stack">
+    <section class="card">
+      <h2 class="card-title">人工联系方式</h2>
+      <ul class="contact-list contact-list--stacked">
+        <li><span>联系人</span><strong>{{ contact.name or '创新创业学院教务办' }}</strong></li>
+        <li><span>电话</span><strong>{{ contact.phone or '—' }}</strong></li>
+        <li><span>邮箱</span><strong>{{ contact.email or '—' }}</strong></li>
+        <li><span>办公地点</span><strong>{{ contact.office or '—' }}</strong></li>
+      </ul>
+    </section>
+
+    <section class="card card--plain">
+      <h2 class="card-title">为什么有的问题会被转人工？</h2>
+      <ul class="tip-list">
+        <li>涉及个人账号、密码、成绩等需要核验身份的问题，AI 一律不作推断。</li>
+        <li>大模型被要求只依据大创申报规则作答，不确定时必须标注并拒答。</li>
+        <li>内置知识库对无关问题（如"今天食堂吃什么"）置信度不足，会明确拒答而不是硬编。</li>
+      </ul>
+      <div class="divider"></div>
+      <p class="muted small">当前模式：{{ mode_title }}</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var QUICK = {{ quick_questions | tojson }};
+  var $ = function (id) { return document.getElementById(id); };
+  var tabs = document.querySelectorAll('.qa-tab');
+  var quickBox = $('qa-quick');
+  var form = $('qa-form');
+  var input = $('qa-question');
+  var answerBox = $('qa-answer');
+  var submitBtn = $('qa-submit');
+  var activeCategory = tabs.length ? tabs[0].dataset.category : '';
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderQuick() {
+    quickBox.innerHTML = '';
+    (QUICK[activeCategory] || []).forEach(function (text) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip';
+      btn.textContent = text;
+      btn.addEventListener('click', function () {
+        input.value = text;
+        ask(text);
+      });
+      quickBox.appendChild(btn);
+    });
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) { t.classList.remove('is-active'); });
+      tab.classList.add('is-active');
+      activeCategory = tab.dataset.category;
+      renderQuick();
+    });
+  });
+
+  function renderContact(node, contact) {
+    node.innerHTML = '';
+    [['联系人', contact.name], ['电话', contact.phone], ['邮箱', contact.email], ['办公地点', contact.office]]
+      .forEach(function (pair) {
+        var li = document.createElement('li');
+        li.innerHTML = '<span>' + esc(pair[0]) + '</span><strong>' + esc(pair[1] || '—') + '</strong>';
+        node.appendChild(li);
+      });
+  }
+
+  function ask(question) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '思考中…';
+    fetch('{{ url_for("ai.api_qa") }}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ question: question, category: activeCategory })
+    }).then(function (r) { return r.json(); })
+      .then(function (data) {
+        answerBox.hidden = false;
+        var modeBadge = $('qa-mode');
+        modeBadge.textContent = data.mode_label || '内置智能引擎';
+        modeBadge.className = 'mode-badge mode-' + (data.mode || 'local');
+
+        $('qa-text').textContent = data.answer || data.error || '暂时无法回答，请稍后重试。';
+
+        var matchNode = $('qa-match');
+        if (data.matched) {
+          matchNode.hidden = false;
+          matchNode.textContent = '命中知识库条目：' + data.matched;
+        } else {
+          matchNode.hidden = true;
+        }
+
+        var notice = $('qa-notice');
+        if (data.fallback_notice) {
+          notice.hidden = false;
+          notice.textContent = data.fallback_notice;
+        } else {
+          notice.hidden = true;
+        }
+
+        var handoff = $('qa-handoff');
+        if (data.handoff) {
+          handoff.hidden = false;
+          renderContact($('qa-handoff-contact'), data.contact || {});
+        } else {
+          handoff.hidden = true;
+        }
+        answerBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      })
+      .catch(function () {
+        answerBox.hidden = false;
+        $('qa-text').textContent = '服务暂时不可用，请稍后重试。';
+      })
+      .finally(function () {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '提问';
+      });
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var question = input.value.trim();
+    if (!question) { return; }
+    ask(question);
+  });
+
+  renderQuick();
+})();
+</script>
+{% endblock %}

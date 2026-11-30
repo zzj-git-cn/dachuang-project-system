@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}AI 与联系方式配置 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">AI 与人工联系方式配置</h1>
+    <p class="page-sub">
+      控制系统使用哪一级 AI 能力，并维护登录页与 AI 转人工卡片展示的咨询窗口
+    </p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('ai.qa_page') }}">预览 AI 答疑页</a>
+</div>
+
+<form method="post" action="{{ url_for('ai.admin_settings') }}" class="form">
+  <div class="layout-2col">
+    <div class="stack">
+      <section class="card">
+        <h2 class="card-title">AI 调用模式</h2>
+        <div class="mode-options">
+          {% for mode in modes %}
+          <label class="mode-option{% if settings.ai_mode == mode %} is-selected{% endif %}">
+            <input type="radio" name="ai_mode" value="{{ mode }}"
+                   {% if settings.ai_mode == mode %}checked{% endif %}>
+            <span class="mode-option-body">
+              <strong>{{ mode_titles[mode] }}</strong>
+              <span class="muted small">
+                {% if mode == 'auto' %}
+                  优先云端 API，失败转本地 Ollama，再失败落到内置规则库，全程不报错
+                {% elif mode == 'ollama_only' %}
+                  跳过云端，仅调用本机 Ollama；不可用时仍会优雅降级到内置引擎
+                {% else %}
+                  完全离线，只用内置规则与 FAQ 知识库，最快也最可控
+                {% endif %}
+              </span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">云端大模型（一级）</h2>
+          <span class="muted small">OpenAI 兼容接口</span>
+        </div>
+        <div class="preset-row">
+          <button class="btn btn-sm btn-outline" type="button"
+                  data-preset-base="https://api.deepseek.com/v1" data-preset-model="deepseek-chat">
+            一键填入 DeepSeek 官方地址
+          </button>
+          <button class="btn btn-sm btn-outline" type="button"
+                  data-preset-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-preset-model="qwen-plus">
+            一键填入阿里百炼地址
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="field-label">API Base URL <em>留空表示不启用云端</em></span>
+          <input class="input" type="text" name="ai_api_base" id="ai_api_base"
+                 value="{{ settings.ai_api_base }}" placeholder="https://api.deepseek.com/v1">
+        </label>
+        <div class="form-grid">
+          <label class="field">
+            <span class="field-label">API Key <em>仅保存在本机数据库</em></span>
+            <input class="input" type="password" name="ai_api_key" autocomplete="new-password"
+                   placeholder="{{ '已配置，留空则保持不变' if settings.ai_api_key else '尚未配置' }}">
+          </label>
+          <label class="field">
+            <span class="field-label">模型名称</span>
+            <input class="input" type="text" name="ai_model" id="ai_model"
+                   value="{{ settings.ai_model }}" placeholder="deepseek-chat">
+          </label>
+        </div>
+        <label class="checkbox">
+          <input type="checkbox" name="clear_api_key" value="1">
+          <span>清空已保存的 API Key</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">本地 Ollama（二级）</h2>
+          <span class="muted small">本机检测到：{{ detected_model }}</span>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span class="field-label">Ollama Base URL</span>
+            <input class="input" type="text" name="ollama_base"
+                   value="{{ settings.ollama_base }}" placeholder="http://127.0.0.1:11434/v1">
+          </label>
+          <label class="field">
+            <span class="field-label">本地模型名</span>
+            <input class="input" type="text" name="ollama_model"
+                   value="{{ settings.ollama_model }}" placeholder="{{ detected_model }}">
+          </label>
+        </div>
+        <p class="muted small">
+          本地模型需支持 OpenAI 兼容接口（Ollama 默认已支持）。服务未启动时会立刻失败并降级，不会卡住页面。
+        </p>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <h2 class="card-title">人工联系方式</h2>
+        <p class="muted small">保存后立即同步到登录页「忘记密码」弹窗与 AI 转人工卡片</p>
+        <label class="field">
+          <span class="field-label">联系人 / 窗口名称</span>
+          <input class="input" type="text" name="human_contact_name"
+                 value="{{ settings.human_contact_name }}" placeholder="创新创业学院教务办（王老师）">
+        </label>
+        <label class="field">
+          <span class="field-label">联系电话</span>
+          <input class="input" type="text" name="human_contact_phone"
+                 value="{{ settings.human_contact_phone }}" placeholder="020-88886666">
+        </label>
+        <label class="field">
+          <span class="field-label">电子邮箱</span>
+          <input class="input" type="text" name="human_contact_email"
+                 value="{{ settings.human_contact_email }}" placeholder="dachuang@gcu.edu.cn">
+        </label>
+        <label class="field">
+          <span class="field-label">办公地点与时间</span>
+          <input class="input" type="text" name="human_contact_office"
+                 value="{{ settings.human_contact_office }}" placeholder="行政楼 305 室（工作日 9:00-17:00）">
+        </label>
+      </section>
+
+      <section class="card card--plain">
+        <h2 class="card-title">当前生效状态</h2>
+        <dl class="info-grid">
+          <dt>调用模式</dt><dd>{{ mode_titles[settings.ai_mode] }}</dd>
+          <dt>云端地址</dt><dd>{{ settings.ai_api_base or '（未配置，自动跳过）' }}</dd>
+          <dt>密钥状态</dt><dd>{{ '已配置' if settings.ai_api_key else '未配置' }}</dd>
+          <dt>本地模型</dt><dd>{{ settings.ollama_model }}</dd>
+        </dl>
+        <div class="divider"></div>
+        <p class="muted small">
+          提示：AI 生成内容仅作辅助，最终评审结论以指导教师与学院意见为准。请勿在申报书中填写真实密钥。
+        </p>
+      </section>
+
+      <button class="btn btn-primary btn-block" type="submit">保存配置</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll('[data-preset-base]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('ai_api_base').value = btn.dataset.presetBase;
+      document.getElementById('ai_model').value = btn.dataset.presetModel;
+    });
+  });
+
+  document.querySelectorAll('.mode-option input').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      document.querySelectorAll('.mode-option').forEach(function (el) {
+        el.classList.remove('is-selected');
+      });
+      radio.closest('.mode-option').classList.add('is-selected');
+    });
+  });
+})();
+</script>
+{% endblock %}

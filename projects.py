@@ -326,6 +326,19 @@ def _write_attachment(data: bytes, ext: str) -> str:
 
 
 def _render_form(project, form, batches, mode, status_code=200):
+    member_count = 1
+    has_attachment = False
+    if project is not None:
+        with _db() as conn:
+            member_count = conn.execute(
+                """
+                SELECT COUNT(*) FROM project_members
+                WHERE project_id = ? AND invite_status IN ('accepted', 'pending')
+                """,
+                (project["id"],),
+            ).fetchone()[0] or 1
+        has_attachment = bool(project.get("attachment_path"))
+
     return (
         render_template(
             "projects/form.html",
@@ -334,6 +347,8 @@ def _render_form(project, form, batches, mode, status_code=200):
             batches=batches,
             mode=mode,
             categories=PROJECT_CATEGORIES,
+            member_count=member_count,
+            has_attachment=has_attachment,
         ),
         status_code,
     )

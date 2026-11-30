@@ -27,6 +27,8 @@
       <a class="nav-link{% if request.endpoint == 'projects.new_project' %} is-active{% endif %}"
          href="{{ url_for('projects.new_project') }}">项目申报</a>
       {% endif %}
+      <a class="nav-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
+         href="{{ url_for('ai.qa_page') }}">AI 答疑</a>
       {% if current_user.role == 'admin' %}
       <a class="nav-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
          href="{{ url_for('projects.admin_batches') }}">批次管理</a>
@@ -34,6 +36,8 @@
          href="{{ url_for('auth.admin_users') }}">用户管理</a>
       <a class="nav-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
          href="{{ url_for('auth.admin_roster') }}">名册管理</a>
+      <a class="nav-link{% if request.endpoint == 'ai.admin_settings' %} is-active{% endif %}"
+         href="{{ url_for('ai.admin_settings') }}">系统设置</a>
       {% endif %}
       <a class="nav-link nav-bell{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
          href="{{ url_for('projects.notifications') }}" title="站内通知与组队邀请">

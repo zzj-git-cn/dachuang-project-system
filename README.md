@@ -13,6 +13,7 @@
 | 数据    | SQLite 3（`sqlite3` 标准库，无需额外服务）   |
 | 密码    | Werkzeug `generate_password_hash` 加盐哈希   |
 | 测试    | pytest                                      |
+| AI      | 云端 OpenAI 兼容接口 → 本地 Ollama → 内置规则库（三级降级，仅 `urllib`） |
 | 前端    | 原生 HTML / CSS / JavaScript（Bootstrap 5 风格） |
 
 ## 快速开始
@@ -55,12 +56,13 @@ dachuang_system/
 ├── app.py                  # 应用工厂：蓝图装配、上下文注入、首页、错误页
 ├── auth.py                 # 认证与权限：登录 / 注册 / 改密 / 用户与名册管理
 ├── projects.py             # 项目域：批次、申报、详情、组队邀请、通知中心
+├── ai_assistant.py         # AI 域：三级降级调用器、申报预审、政策答疑、配置页
 ├── db.py                   # 数据层：连接、建表、索引、种子数据
 ├── requirements.txt        # 依赖清单
 ├── README.md               # 项目说明
 ├── static/css/style.css    # 全站样式（纯离线，不引用任何 CDN）
+├── templates/              # Jinja2 模板：base / login / projects/ / admin/ / ai/
 ├── static/templates/       # 申报书 .docx 模板（zipfile 手写 OOXML 生成）
-├── templates/              # Jinja2 模板：base / login / projects/ / admin/ ...
 ├── data/                   # SQLite 数据库文件目录（.db 不入库）
 ├── uploads/                # 立项书、结题报告等上传文件目录（不入库）
 └── tests/                  # pytest 测试用例（第 6 步统一补充）
@@ -113,8 +115,17 @@ dachuang_system/
 - [x] 站内组队：12 位学号邀请、5 人上限、通知中心同意 / 拒绝、反馈通知
 - [x] 65 项 `test_client` 用例全部通过（含 4 类非法输入与越权访问）
 
+## 第 4 步完成内容
+
+- [x] `ai_assistant.py`：三级优雅降级（云端 API → 本地 Ollama → 内置规则库），仅用标准库 `urllib.request`
+- [x] 推理模型 `think` 标签自动剥离；任一级失败都不返回 500，降级时给出明确说明
+- [x] AI 申报体检：内置规则确定性打分（0–100，6 项红黄绿），申报页右侧可视化仪表盘
+- [x] 政策答疑：4 分类、≥19 条 FAQ、关键词 + 二元字符重合度检索、置信度阈值
+- [x] 防胡说转人工：显式意图、`[NEED_HUMAN]` 标记、低置信度三路兜底，附人工联系方式卡片
+- [x] 管理员配置页：三级模式切换、DeepSeek / 百炼预设、密钥留空保持不变、联系方式实时同步
+- [x] 57 项 `test_client` 用例全部通过（含双不可达降级与 403 / 401 校验）
+
 ## 后续计划
 
-1. **第 4 步**：教师评审打分、进度记录、经费台账与结题验收
-2. **第 5 步**：AI 辅助（申报书润色、评审意见摘要）
-3. **第 6 步**：pytest 用例统一沉淀到 `tests/` 并接入回归
+1. **第 5 步**：教师评审打分、进度记录、经费台账与结题验收
+2. **第 6 步**：pytest 用例统一沉淀到 `tests/` 并接入回归

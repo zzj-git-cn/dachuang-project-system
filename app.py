@@ -12,6 +12,7 @@ from datetime import datetime
 
 from flask import Flask, redirect, render_template, session, url_for
 
+from ai_assistant import ai_bp
 from auth import ROLE_LABELS, auth_bp, login_required
 from db import get_connection, init_db
 from projects import PROJECT_STATUS_LABELS, projects_bp
@@ -33,6 +34,7 @@ def create_app(db_path: str | None = None) -> Flask:
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(projects_bp)
+    app.register_blueprint(ai_bp)
 
     # ------------------------------------------------------------ 数据小工具 --
 
@@ -272,6 +274,7 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
 
 def _quick_links(role: str) -> list[dict]:
     """快捷入口：已实现的直接可点，未实现的标注开放阶段。"""
+    ai_help = {"title": "AI 政策答疑", "desc": "4 类大创政策问答，答不上自动转人工", "href": "/ai/qa", "tone": "blue"}
     common = [
         {
             "title": "修改密码",
@@ -286,16 +289,19 @@ def _quick_links(role: str) -> list[dict]:
             {"title": "全部项目", "desc": "查看全校申报与立项进展", "href": "/projects", "tone": "teal"},
             {"title": "用户管理", "desc": "查看账号、重置密码", "href": "/admin/users", "tone": "teal"},
             {"title": "名册管理", "desc": "维护学籍名册、CSV 批量导入", "href": "/admin/roster", "tone": "green"},
+            {"title": "AI 与联系方式配置", "desc": "三级降级模式、密钥与人工窗口", "href": "/admin/settings", "tone": "blue"},
         ] + common
     if role == "teacher":
         return [
             {"title": "待评审项目", "desc": "查看等待评审的申报材料", "href": "/projects?status=pending_review", "tone": "amber"},
             {"title": "全部项目", "desc": "浏览所有项目与团队成员", "href": "/projects", "tone": "teal"},
+            ai_help,
         ] + common
     return [
         {"title": "项目申报", "desc": "提交立项申请、预算与申报书", "href": "/projects/new", "tone": "teal"},
         {"title": "我的项目", "desc": "查看进度、团队与附件", "href": "/projects", "tone": "green"},
         {"title": "通知中心", "desc": "组队邀请与站内消息", "href": "/notifications", "tone": "amber"},
+        ai_help,
     ] + common
 
 
