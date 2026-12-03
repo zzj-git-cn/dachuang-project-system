@@ -85,7 +85,8 @@
         <button class="btn btn-primary" type="submit" name="action" value="submit">提交评审</button>
       </div>
       <p class="muted small">
-        提交评审后将进入「待评审」状态，期间不可自行修改；若被导师退回（returned）可再次编辑并重新提交。
+        提交评审后，在导师审批前可随时撤回修改（所有已填信息与附件完整保留）；
+        若已通过审批仍需修改，请联系导师或管理员撤回审批后再调整。
       </p>
     </form>
   </section>
@@ -199,7 +200,7 @@
   function render(data) {
     var ring = $('score-ring');
     ring.style.setProperty('--pct', data.score);
-    ring.style.setProperty('--ring', data.score >= 80 ? '#1d6fd6' : (data.score >= 60 ? '#d99a20' : '#c0392b'));
+    ring.style.setProperty('--ring', data.score >= 80 ? '#2F6B4F' : (data.score >= 60 ? '#C08A2E' : '#8E3B32'));
     $('score-value').textContent = data.score;
     $('score-level').textContent = data.level || '';
     $('score-hint').textContent = data.batch_name ? ('批次：' + data.batch_name) : '';

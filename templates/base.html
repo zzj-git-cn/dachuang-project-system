@@ -8,92 +8,145 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="{{ url_for('index') if current_user else url_for('auth.login') }}">
-      <span class="brand-mark">创</span>
-      <span class="brand-text">
-        <strong>大学生创新创业项目管理系统</strong>
-        <small>Innovation &amp; Entrepreneurship Platform</small>
-      </span>
-    </a>
+{% set page_titles = {
+  'index': '工作台',
+  'projects.project_list': '项目列表',
+  'projects.project_detail': '项目详情',
+  'projects.new_project': '项目申报',
+  'projects.edit_project': '编辑申报材料',
+  'projects.admin_batches': '申报批次管理',
+  'projects.notifications': '通知中心',
+  'auth.admin_users': '用户管理',
+  'auth.admin_roster': '在校生名册',
+  'auth.change_password': '修改密码',
+  'ai.qa_page': 'AI 政策答疑',
+  'ai.admin_settings': 'AI 与联系方式配置',
+  'workflow.review_list': '评审中心',
+  'workflow.analytics': '数据看板'
+} %}
+{% set page_groups = {
+  'index': '首页',
+  'projects.project_list': '项目管理',
+  'projects.project_detail': '项目管理',
+  'projects.new_project': '项目管理',
+  'projects.edit_project': '项目管理',
+  'projects.admin_batches': '管理中心',
+  'projects.notifications': '个人中心',
+  'auth.admin_users': '管理中心',
+  'auth.admin_roster': '管理中心',
+  'auth.change_password': '个人中心',
+  'ai.qa_page': '智能服务',
+  'ai.admin_settings': '管理中心',
+  'workflow.review_list': '教学评审',
+  'workflow.analytics': '管理中心'
+} %}
+{% set page_name = page_titles.get(request.endpoint, '工作台') %}
+{% set page_group = page_groups.get(request.endpoint, '首页') %}
 
-    {% if current_user %}
-    <nav class="nav">
-      <a class="nav-link{% if request.endpoint == 'index' %} is-active{% endif %}" href="{{ url_for('index') }}">工作台</a>
-      <a class="nav-link{% if request.endpoint in ('projects.project_list', 'projects.project_detail', 'projects.new_project', 'projects.edit_project') %} is-active{% endif %}"
-         href="{{ url_for('projects.project_list') }}">{{ '我的项目' if current_user.role == 'student' else '项目列表' }}</a>
+<div class="app-shell{% if not current_user %} app-shell--auth{% endif %}">
+
+  {% if current_user %}
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <img class="gcu-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
+           alt="广州城市理工学院">
+      <p class="brand-title">大创项目管理系统</p>
+      <p class="brand-sub">计算机工程学院 / 第 7 组</p>
+    </div>
+
+    <nav class="side-nav">
+      <a class="side-link{% if request.endpoint == 'index' %} is-active{% endif %}"
+         href="{{ url_for('index') }}">工作台</a>
+
+      <a class="side-link{% if request.path.startswith('/projects') and request.path != '/projects/new' %} is-active{% endif %}"
+         href="{{ url_for('projects.project_list') }}">
+        {{ '我的项目' if current_user.role == 'student' else '项目列表' }}
+      </a>
+
       {% if current_user.role == 'student' %}
-      <a class="nav-link{% if request.endpoint == 'projects.new_project' %} is-active{% endif %}"
+      <a class="side-link{% if request.path == '/projects/new' %} is-active{% endif %}"
          href="{{ url_for('projects.new_project') }}">项目申报</a>
       {% endif %}
-      <a class="nav-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
-         href="{{ url_for('ai.qa_page') }}">AI 答疑</a>
+
       {% if current_user.role == 'teacher' %}
-      <a class="nav-link{% if request.endpoint == 'workflow.review_list' %} is-active{% endif %}"
+      <a class="side-link{% if request.endpoint == 'workflow.review_list' %} is-active{% endif %}"
          href="{{ url_for('workflow.review_list') }}">评审中心</a>
       {% endif %}
+
+      <a class="side-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
+         href="{{ url_for('ai.qa_page') }}">AI 政策答疑</a>
+
+      <a class="side-link{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
+         href="{{ url_for('projects.notifications') }}">
+        站内通知
+        {% if unread_count %}<span class="side-badge">{{ unread_count }}</span>{% endif %}
+      </a>
+
       {% if current_user.role == 'admin' %}
-      <a class="nav-link{% if request.endpoint == 'workflow.analytics' %} is-active{% endif %}"
-         href="{{ url_for('workflow.analytics') }}">数据看板</a>
-      <a class="nav-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
+      <p class="side-group-title">管理中心</p>
+      <a class="side-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
          href="{{ url_for('projects.admin_batches') }}">批次管理</a>
-      <a class="nav-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"
+      <a class="side-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
+         href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
+      <a class="side-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"
          href="{{ url_for('auth.admin_users') }}">用户管理</a>
-      <a class="nav-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
-         href="{{ url_for('auth.admin_roster') }}">名册管理</a>
-      <a class="nav-link{% if request.endpoint == 'ai.admin_settings' %} is-active{% endif %}"
+      <a class="side-link{% if request.endpoint == 'workflow.analytics' %} is-active{% endif %}"
+         href="{{ url_for('workflow.analytics') }}">数据看板</a>
+      <a class="side-link{% if request.endpoint == 'ai.admin_settings' %} is-active{% endif %}"
          href="{{ url_for('ai.admin_settings') }}">系统设置</a>
       {% endif %}
-      <a class="nav-link nav-bell{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
-         href="{{ url_for('projects.notifications') }}" title="站内通知与组队邀请">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.5 17h15L18 12.6V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 21Z"/></svg>
-        通知
-        {% if unread_count %}<span class="bell-badge">{{ unread_count }}</span>{% endif %}
-      </a>
     </nav>
+  </aside>
+  {% endif %}
 
-    <div class="topbar-user">
-      <span class="user-meta">
-        <span class="user-name">{{ current_user.real_name }}</span>
-        <span class="role-badge role-{{ current_user.role }}">{{ role_labels[current_user.role] }}</span>
-      </span>
-      <a class="topbar-action" href="{{ url_for('auth.change_password') }}">修改密码</a>
-      <a class="topbar-action topbar-action--danger" href="{{ url_for('auth.logout') }}">退出登录</a>
+  <div class="workspace">
+    {% if current_user %}
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">{{ page_name }}</span>
+        <span class="topbar-path">{{ page_group }}</span>
+      </div>
+      <div class="topbar-right">
+        <span class="topbar-user">{{ current_user.real_name }}</span>
+        <span class="topbar-role">{{ role_labels[current_user.role] }}</span>
+        <a class="topbar-link" href="{{ url_for('auth.change_password') }}">修改密码</a>
+        <span class="topbar-sep"></span>
+        <a class="topbar-link" href="{{ url_for('auth.logout') }}">退出登录</a>
+      </div>
+    </header>
+
+    {% if current_user.must_change_password %}
+    <div class="pwd-banner" role="alert">
+      <span class="pwd-banner-mark">!</span>
+      <span>当前仍在使用初始密码，请尽快修改以保障账号与项目数据安全。</span>
+      <a class="pwd-banner-link" href="{{ url_for('auth.change_password') }}">立即修改</a>
     </div>
     {% endif %}
+    {% endif %}
+
+    <main class="workspace-body">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flash-stack">
+        {% for category, message in messages %}
+        <div class="flash flash--{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="app-footer">
+      <span>大学生创新创业项目管理系统</span>
+      <span class="footer-sep">·</span>
+      <span>软件基础实践 · 第 7 组</span>
+      <span class="footer-sep">·</span>
+      <span>© {{ current_year }}</span>
+    </footer>
   </div>
-</header>
-
-{% if current_user and current_user.must_change_password %}
-<div class="banner banner--warning" role="alert">
-  <span class="banner-icon" aria-hidden="true">!</span>
-  <div class="banner-text">
-    <strong>当前仍在使用初始密码</strong>
-    <span>为保障账号与项目数据安全，请尽快修改密码后再继续使用系统。</span>
-  </div>
-  <a class="btn btn-sm btn-warning" href="{{ url_for('auth.change_password') }}">立即修改</a>
 </div>
-{% endif %}
-
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-<div class="flash-stack">
-  {% for category, message in messages %}
-  <div class="flash flash--{{ category }}">{{ message }}</div>
-  {% endfor %}
-</div>
-{% endif %}
-{% endwith %}
-
-<main class="page">
-  {% block content %}{% endblock %}
-</main>
-
-<footer class="footer">
-  <span>大学生创新创业项目管理系统 · 软件基础实践课程项目</span>
-  <span class="footer-dim">© {{ current_year }} 第 7 组 · 本地离线运行</span>
-</footer>
 
 {% block scripts %}{% endblock %}
 </body>

@@ -5,10 +5,11 @@
 {% block content %}
 <div class="auth-wrap">
   <div class="auth-card auth-card--wide">
-    <div class="auth-head">
-      <span class="brand-mark brand-mark--lg">创</span>
-      <h1>学生注册</h1>
-      <p class="muted">仅面向已录入学院名册的在册学生开放</p>
+    <div class="auth-brand">
+      <img class="auth-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
+           alt="广州城市理工学院">
+      <h1 class="auth-title">大学生创新创业项目管理系统</h1>
+      <p class="auth-sub">学生注册 · 仅面向已录入学院名册的在册学生</p>
     </div>
 
     <div class="notice notice--info">

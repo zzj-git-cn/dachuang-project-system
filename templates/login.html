@@ -5,10 +5,11 @@
 {% block content %}
 <div class="auth-wrap">
   <div class="auth-card">
-    <div class="auth-head">
-      <span class="brand-mark brand-mark--lg">创</span>
-      <h1>登录工作台</h1>
-      <p class="muted">大学生创新创业项目管理系统</p>
+    <div class="auth-brand">
+      <img class="auth-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
+           alt="广州城市理工学院">
+      <h1 class="auth-title">大学生创新创业项目管理系统</h1>
+      <p class="auth-sub">计算机工程学院 · 第 7 组</p>
     </div>
 
     <form method="post" action="{{ url_for('auth.login') }}" class="form" autocomplete="off">
@@ -31,7 +32,7 @@
     </div>
 
     <div class="quick-login">
-      <span class="quick-title">快速体验账号（点击一键填充）</span>
+      <span class="quick-title">演示账号一键填充</span>
       <div class="quick-btns">
         <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">
           学生负责人 student1
@@ -55,8 +56,8 @@
   <div class="modal-card">
     <h3 class="modal-title">忘记密码怎么办？</h3>
     <p class="modal-text">
-      出于数据安全考虑，系统不提供在线自助找回。请携带学生证 / 工号联系管理员人工核验身份后重置密码；
-      重置结果为<strong>学号后 6 位</strong>，登录后请在「修改密码」页立即更换。
+      系统不提供在线自助找回。请携带学生证或工号联系管理员人工核验身份后重置密码；
+      重置结果为<strong>学号后 6 位</strong>，登录后请立即修改。
     </p>
     <ul class="contact-list">
       <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>

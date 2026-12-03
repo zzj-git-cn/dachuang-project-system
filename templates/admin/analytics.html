@@ -56,7 +56,7 @@
             stroke="#dbe5f0" stroke-width="1"/>
       {% for item in category_chart['items'] %}
       <rect x="{{ item.x }}" y="{{ item.y }}" width="{{ item.w }}" height="{{ item.h }}"
-            rx="6" fill="{{ item.tone }}" opacity="0.92"/>
+            rx="2" class="chart-bar chart-bar-{{ loop.index }}"/>
       <text x="{{ item.cx }}" y="{{ item.value_y }}" text-anchor="middle"
             class="chart-value">{{ item.value }}</text>
       <text x="{{ item.cx }}" y="{{ item.label_y }}" text-anchor="middle"
@@ -75,9 +75,9 @@
       {% for item in status_chart['items'] %}
       <text x="0" y="{{ item.y + 17 }}" class="chart-label-left">{{ item.label }}</text>
       <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ status_chart.usable }}"
-            height="{{ item.row_h }}" rx="6" fill="#eef3fa"/>
+            height="{{ item.row_h }}" rx="2" class="chart-track"/>
       <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ item.w }}"
-            height="{{ item.row_h }}" rx="6" fill="#1d63d6" opacity="0.9"/>
+            height="{{ item.row_h }}" rx="2" class="chart-bar-main"/>
       <text x="{{ status_chart.label_w + status_chart.usable + 8 }}" y="{{ item.y + 17 }}"
             class="chart-value-left">{{ item.value }}</text>
       {% endfor %}
