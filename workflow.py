@@ -213,6 +213,9 @@ def approve_project(pid: int):
         if decision not in APPROVAL_DECISIONS:
             flash("无效的审批结论", "error")
             return redirect(url_for("projects.project_detail", pid=pid))
+        if decision == "reject" and not note:
+            flash("「不予立项」必须填写拒绝理由，该理由会随站内通知发送给学生", "error")
+            return redirect(url_for("projects.project_detail", pid=pid))
 
         new_status = APPROVAL_DECISIONS[decision]
         conn.execute(
@@ -236,6 +239,98 @@ def approve_project(pid: int):
         )
 
     flash("审批完成", "success")
+    return redirect(url_for("projects.project_detail", pid=pid))
+
+
+# ---------------------------------------------------------- 撤回误操作 --
+
+
+@workflow_bp.route("/projects/<int:pid>/review/withdraw", methods=["POST"])
+@role_required("teacher")
+def withdraw_review(pid: int):
+    """导师撤回评审：pending_approval / returned → pending_review。"""
+    with _db() as conn:
+        project = _load_project(conn, pid)
+        teacher = _current_user(conn)
+
+        if project["status"] not in ("pending_approval", "returned"):
+            return _state_error(
+                "只有「待立项审批」或「已退回」状态可以撤回评审，当前状态为："
+                + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+            )
+
+        previous = PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+        conn.execute(
+            "UPDATE projects SET status = 'pending_review', updated_at = ? WHERE id = ?",
+            (_now(), pid),
+        )
+        _audit(
+            conn,
+            pid,
+            teacher["id"],
+            "导师撤回评审",
+            f"{teacher['real_name']} 将项目从「{previous}」撤回为「待评审」，评审记录保留可复核",
+        )
+        _notify_members(
+            conn,
+            pid,
+            "导师撤回了评审结论",
+            f"《{project['title']}》的评审结论已被导师撤回，项目重新进入待评审状态。",
+        )
+
+    flash("已撤回评审，项目回到「待评审」", "success")
+    return redirect(url_for("projects.project_detail", pid=pid))
+
+
+@workflow_bp.route("/projects/<int:pid>/approve/withdraw", methods=["POST"])
+@role_required("admin")
+def withdraw_approval(pid: int):
+    """管理员撤回终审：approved（无经费、无结题）/ rejected → pending_approval。"""
+    with _db() as conn:
+        project = _load_project(conn, pid)
+        admin = _current_user(conn)
+
+        if project["status"] not in ("approved", "rejected"):
+            return _state_error(
+                "只有「已立项」或「不予立项」状态可以撤回终审，当前状态为："
+                + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+            )
+
+        if project["status"] == "approved":
+            expense_count = conn.execute(
+                "SELECT COUNT(*) FROM expenses WHERE project_id = ?", (pid,)
+            ).fetchone()[0]
+            if expense_count:
+                flash(
+                    f"该项目已登记 {expense_count} 笔经费支出，不能撤回终审；"
+                    "请先与项目负责人确认并清理经费台账。",
+                    "error",
+                )
+                return redirect(url_for("projects.project_detail", pid=pid))
+            if project["final_report_path"]:
+                flash("该项目已提交结题报告，不能撤回终审。", "error")
+                return redirect(url_for("projects.project_detail", pid=pid))
+
+        previous = PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+        conn.execute(
+            "UPDATE projects SET status = 'pending_approval', updated_at = ? WHERE id = ?",
+            (_now(), pid),
+        )
+        _audit(
+            conn,
+            pid,
+            admin["id"],
+            "管理员撤回终审",
+            f"{admin['real_name']} 将项目从「{previous}」撤回为「待立项审批」",
+        )
+        _notify_members(
+            conn,
+            pid,
+            "立项结果已被撤回",
+            f"《{project['title']}》的终审结果已被管理员撤回，项目回到「待立项审批」。",
+        )
+
+    flash("已撤回终审，项目回到「待立项审批」", "success")
     return redirect(url_for("projects.project_detail", pid=pid))
 
 

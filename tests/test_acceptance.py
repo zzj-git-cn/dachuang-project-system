@@ -835,3 +835,115 @@ def test_tc20_password_hashing_and_persistence(app):
     }
     assert snapshot == after, f"{snapshot} != {after}"
     assert snapshot["projects"] >= 3 and snapshot["reviews"] >= 1
+
+
+# ================================================================== TC-21 ==
+
+
+def test_tc21_withdraw_flows_and_reject_reason(app):
+    """撤回类操作：学生撤回保留数据、导师撤回评审、管理员撤回终审、拒绝理由必填。"""
+    stu = client_as(app, "student1")
+    teacher = client_as(app, "teacher1")
+    admin = client_as(app, "admin", "admin123")
+
+    pid = create_project(stu, app, attachment=(io.BytesIO(PDF_BYTES), "申报书.pdf"))
+    leader_id = rows(app, "SELECT leader_id FROM projects WHERE id = ?", (pid,))[0]["leader_id"]
+
+    def project_row():
+        return rows(
+            app,
+            "SELECT status, title, summary, budget_total, attachment_path FROM projects WHERE id = ?",
+            (pid,),
+        )[0]
+
+    def notifications(title_keyword: str):
+        return rows(
+            app,
+            "SELECT title, content FROM notifications WHERE user_id = ? AND title LIKE ? ORDER BY id DESC",
+            (leader_id, f"%{title_keyword}%"),
+        )
+
+    # ---- 学生撤回：仅改状态，数据一条不丢 ----
+    snapshot = project_row()
+    members_before = scalar(app, "SELECT COUNT(*) FROM project_members WHERE project_id = ?", (pid,))
+
+    resp = stu.post(f"/projects/{pid}/withdraw", follow_redirects=True)
+    assert "已撤回为草稿" in resp.get_data(as_text=True)
+    assert project_row()["status"] == "draft"
+    after_withdraw = project_row()
+    assert after_withdraw["title"] == snapshot["title"]
+    assert after_withdraw["summary"] == snapshot["summary"]
+    assert after_withdraw["budget_total"] == snapshot["budget_total"]
+    assert after_withdraw["attachment_path"] == snapshot["attachment_path"]
+    assert scalar(app, "SELECT COUNT(*) FROM project_members WHERE project_id = ?", (pid,)) == members_before
+    assert any(
+        "撤回申报" in row["action"] for row in rows(app, "SELECT action FROM audit_logs WHERE project_id = ?", (pid,))
+    )
+
+    # 非负责人不能撤回
+    assert teacher.post(f"/projects/{pid}/withdraw").status_code == 403
+
+    # ---- 重新提交 ----
+    resp = stu.post(
+        f"/projects/{pid}/edit",
+        data={"action": "submit", "batch_id": str(active_batch(app)["id"]), "title": PROJECT_TITLE,
+              "category": "创新训练项目", "summary": SUMMARY, "budget_total": "6800"},
+        follow_redirects=True,
+    )
+    assert project_row()["status"] == "pending_review"
+
+    # ---- 导师推荐立项，再撤回评审 ----
+    review(teacher, pid)
+    assert project_row()["status"] == "pending_approval"
+
+    resp = teacher.post(f"/projects/{pid}/review/withdraw", follow_redirects=True)
+    assert "已撤回评审" in resp.get_data(as_text=True)
+    assert project_row()["status"] == "pending_review"
+    assert notifications("撤回")
+
+    # ---- 再次推荐，管理员拒绝时理由必填 ----
+    review(teacher, pid)
+    assert project_row()["status"] == "pending_approval"
+
+    resp = admin.post(
+        f"/projects/{pid}/approve", data={"decision": "reject", "note": ""}, follow_redirects=True
+    )
+    assert "必须填写拒绝理由" in resp.get_data(as_text=True)
+    assert project_row()["status"] == "pending_approval"
+
+    reason = "技术方案成熟度不足，请补充至少两组实验数据后重新申报。"
+    resp = admin.post(
+        f"/projects/{pid}/approve", data={"decision": "reject", "note": reason}, follow_redirects=True
+    )
+    assert project_row()["status"] == "rejected"
+    rejected_notes = notifications("立项审批结果")
+    assert any(reason in note["content"] for note in rejected_notes), "拒绝理由应随通知发给学生"
+
+    # ---- 管理员撤回终审（rejected → pending_approval） ----
+    resp = admin.post(f"/projects/{pid}/approve/withdraw", follow_redirects=True)
+    assert "已撤回终审" in resp.get_data(as_text=True)
+    assert project_row()["status"] == "pending_approval"
+
+    # ---- 批准后无经费可撤回 ----
+    admin.post(f"/projects/{pid}/approve", data={"decision": "approve", "note": "准予立项"}, follow_redirects=True)
+    assert project_row()["status"] == "approved"
+    admin.post(f"/projects/{pid}/approve/withdraw", follow_redirects=True)
+    assert project_row()["status"] == "pending_approval"
+    admin.post(f"/projects/{pid}/approve", data={"decision": "approve", "note": "准予立项"}, follow_redirects=True)
+    assert project_row()["status"] == "approved"
+
+    # ---- 已有经费支出则拦截撤回 ----
+    stu.post(f"/projects/{pid}/expenses", data={"item_name": "材料费", "amount": "500"}, follow_redirects=True)
+    resp = admin.post(f"/projects/{pid}/approve/withdraw", follow_redirects=True)
+    assert "不能撤回终审" in resp.get_data(as_text=True)
+    assert project_row()["status"] == "approved"
+
+    # ---- 详情页按钮与文案 ----
+    stu.post(f"/projects/{pid}/withdraw", follow_redirects=True)  # approved 下应被拒
+    assert project_row()["status"] == "approved"
+    form_page = stu.get("/projects/new").get_data(as_text=True)
+    assert "在导师审批前可随时撤回修改" in form_page
+
+    pending_pid = create_project(stu, app, title="撤回按钮检查项目")
+    detail = stu.get(f"/projects/{pending_pid}").get_data(as_text=True)
+    assert "撤回修改" in detail and "确认撤回本次申报吗" in detail

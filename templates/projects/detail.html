@@ -21,6 +21,12 @@
     {% if can_edit %}
     <a class="btn btn-primary" href="{{ url_for('projects.edit_project', pid=project.id) }}">编辑申报材料</a>
     {% endif %}
+    {% if permissions.withdraw %}
+    <form method="post" action="{{ url_for('projects.withdraw_project', pid=project.id) }}" class="inline-form"
+          onsubmit="return confirm('确认撤回本次申报吗？\n项目将回到「草稿」状态，已填写的项目信息、申报书附件与团队成员都会完整保留。');">
+      <button class="btn btn-warn-soft" type="submit">撤回修改</button>
+    </form>
+    {% endif %}
     <a class="btn btn-ghost" href="{{ url_for('projects.project_list') }}">返回列表</a>
   </div>
 </div>
@@ -303,23 +309,53 @@
     </section>
     {% endif %}
 
+    {% if permissions.review_withdraw %}
+    <section class="card card--accent">
+      <h2 class="card-title">撤回评审</h2>
+      <p class="muted small">
+        当前项目为「{{ status_labels.get(project.status, project.status) }}」，若评审结论需要调整，可撤回后重新评审。
+      </p>
+      <form method="post" action="{{ url_for('workflow.withdraw_review', pid=project.id) }}" class="inline-form"
+            onsubmit="return confirm('确认撤回本次评审吗？\n项目将回到「待评审」状态，原评审记录会保留在时间线中。');">
+        <button class="btn btn-warn-soft btn-block" type="submit">撤回评审</button>
+      </form>
+    </section>
+    {% endif %}
+
     {% if permissions.approve %}
     <section class="card card--accent">
       <h2 class="card-title">立项终审</h2>
-      <p class="muted small">导师已推荐立项，请确认是否批准。</p>
-      <form method="post" action="{{ url_for('workflow.approve_project', pid=project.id) }}" class="form form--tight">
+      <p class="muted small">导师已推荐立项，请确认是否批准；选择「不予立项」时必须填写拒绝理由。</p>
+      <form method="post" action="{{ url_for('workflow.approve_project', pid=project.id) }}"
+            class="form form--tight" id="approve-form">
         <label class="field">
           <span class="field-label">审批结论</span>
-          <select class="input" name="decision" required>
+          <select class="input" name="decision" id="approve-decision" required>
             <option value="approve">批准立项</option>
             <option value="reject">不予立项</option>
           </select>
         </label>
         <label class="field">
-          <span class="field-label">审批备注 <em>选填</em></span>
-          <textarea class="input textarea" name="note" rows="2" placeholder="经费核定说明等"></textarea>
+          <span class="field-label" id="approve-note-label">审批备注 <em>选填</em></span>
+          <textarea class="input textarea" name="note" id="approve-note" rows="2"
+                    placeholder="经费核定说明等"></textarea>
         </label>
         <button class="btn btn-primary btn-block" type="submit">提交审批</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if permissions.approve_withdraw %}
+    <section class="card card--accent">
+      <h2 class="card-title">撤回终审</h2>
+      <p class="muted small">
+        当前项目为「{{ status_labels.get(project.status, project.status) }}」，
+        若审批结论需要调整，可撤回至「待立项审批」。
+        已产生经费支出或已提交结题报告的项目不允许撤回。
+      </p>
+      <form method="post" action="{{ url_for('workflow.withdraw_approval', pid=project.id) }}" class="inline-form"
+            onsubmit="return confirm('确认撤回本次终审吗？\n项目将回到「待立项审批」状态，审批记录会保留在时间线中。');">
+        <button class="btn btn-warn-soft btn-block" type="submit">撤回终审</button>
       </form>
     </section>
     {% endif %}
@@ -398,4 +434,27 @@
     </section>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById('approve-form');
+  if (!form) { return; }
+  var decision = document.getElementById('approve-decision');
+  var note = document.getElementById('approve-note');
+  var label = document.getElementById('approve-note-label');
+
+  function sync() {
+    var isReject = decision.value === 'reject';
+    note.required = isReject;
+    note.placeholder = isReject ? '请填写拒绝理由（必填，将随站内通知发送给学生）' : '审批备注（选填）';
+    label.innerHTML = isReject
+      ? '拒绝理由 <em>必填，将随通知发给学生</em>'
+      : '审批备注 <em>选填</em>';
+  }
+  decision.addEventListener('change', sync);
+  sync();
+})();
+</script>
 {% endblock %}

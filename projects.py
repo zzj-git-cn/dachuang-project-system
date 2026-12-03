@@ -96,6 +96,14 @@ def _forbidden(message: str = "您没有权限执行该操作"):
     return render_template("error.html", code=403, title="权限不足", message=message), 403
 
 
+def _bad_request(message: str):
+    """状态不满足前置条件：返回 400 而不是静默成功。"""
+    return (
+        render_template("error.html", code=400, title="操作不被允许", message=message),
+        400,
+    )
+
+
 def _current_user(conn: sqlite3.Connection) -> dict | None:
     row = conn.execute(
         "SELECT * FROM users WHERE id = ?", (session.get("user_id"),)
@@ -565,6 +573,38 @@ def edit_project(pid: int):
     return _render_form(project, form, batches, "edit")
 
 
+@projects_bp.route("/projects/<int:pid>/withdraw", methods=["POST"])
+@login_required
+def withdraw_project(pid: int):
+    """学生撤回申报：仅 pending_review 可用，撤回只改状态，数据一律保留。"""
+    with _db() as conn:
+        project = _load_project(conn, pid)
+        user = _current_user(conn)
+
+        if project["leader_id"] != user["id"]:
+            return _forbidden("只有项目负责人可以撤回申报")
+        if project["status"] != "pending_review":
+            return _bad_request(
+                "只有「待评审」状态的项目可以撤回，当前状态为："
+                + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+            )
+
+        conn.execute(
+            "UPDATE projects SET status = 'draft', updated_at = ? WHERE id = ?",
+            (_now(), pid),
+        )
+        _audit(
+            conn,
+            pid,
+            user["id"],
+            "撤回申报",
+            "负责人将申报撤回为草稿；已填写的项目信息、申报书附件与团队成员全部保留",
+        )
+
+    flash("已撤回为草稿，可继续修改后重新提交", "success")
+    return redirect(url_for("projects.project_detail", pid=pid))
+
+
 # ------------------------------------------------------------ 列表与详情 --
 
 
@@ -713,6 +753,9 @@ def project_detail(pid: int):
         "expense": is_member and status == "approved",
         "final_submit": is_leader and status == "approved",
         "final_review": user["role"] == "admin" and status == "final_submitted",
+        "withdraw": is_leader and status == "pending_review",
+        "review_withdraw": user["role"] == "teacher" and status in ("pending_approval", "returned"),
+        "approve_withdraw": user["role"] == "admin" and status in ("approved", "rejected"),
     }
 
     return render_template(

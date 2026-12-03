@@ -201,10 +201,14 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
             ).fetchone()[0]
 
             stats = [
-                {"label": "我负责的项目", "value": mine, "hint": "由本人提交立项申请", "tone": "blue"},
-                {"label": "参与的项目", "value": joined, "hint": "含作为团队成员加入", "tone": "teal"},
-                {"label": "待评审", "value": pending, "hint": "等待指导教师评审", "tone": "amber"},
-                {"label": "已立项", "value": approved, "hint": "可开始记录进度与经费", "tone": "green"},
+                {"label": "我负责的项目", "value": mine, "hint": "由本人提交立项申请", "tone": "blue",
+                 "href": "/projects"},
+                {"label": "参与的项目", "value": joined, "hint": "含作为团队成员加入", "tone": "teal",
+                 "href": "/projects"},
+                {"label": "待评审", "value": pending, "hint": "等待指导教师评审", "tone": "amber",
+                 "href": "/projects?status=pending_review"},
+                {"label": "已立项", "value": approved, "hint": "可开始记录进度与经费", "tone": "green",
+                 "href": "/projects?status=approved"},
             ]
             recent = conn.execute(
                 """
@@ -233,9 +237,12 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
             ).fetchone()[0]
 
             stats = [
-                {"label": "待评审项目", "value": pending, "hint": "全批次待处理申报", "tone": "amber"},
-                {"label": "我已评审", "value": reviewed, "hint": "累计提交评审意见", "tone": "blue"},
-                {"label": "平均评分", "value": average, "hint": "本人评审平均分", "tone": "teal"},
+                {"label": "待评审项目", "value": pending, "hint": "全批次待处理申报", "tone": "amber",
+                 "href": "/reviews"},
+                {"label": "我已评审", "value": reviewed, "hint": "累计提交评审意见", "tone": "blue",
+                 "href": "/reviews"},
+                {"label": "平均评分", "value": average, "hint": "本人评审平均分", "tone": "teal",
+                 "href": "/reviews"},
                 {"label": "在册学生", "value": students, "hint": "已开通账号的学生", "tone": "green"},
             ]
             recent = conn.execute(
@@ -256,10 +263,14 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
             ).fetchone()[0]
 
             stats = [
-                {"label": "系统用户", "value": users_total, "hint": "学生 / 教师 / 管理员", "tone": "blue"},
-                {"label": "项目总数", "value": projects_total, "hint": "全部批次累计", "tone": "teal"},
-                {"label": "在册学生", "value": roster_total, "hint": "可用于注册核验", "tone": "green"},
-                {"label": "待评审", "value": pending, "hint": "等待指导教师处理", "tone": "amber"},
+                {"label": "系统用户", "value": users_total, "hint": "学生 / 教师 / 管理员", "tone": "blue",
+                 "href": "/admin/users"},
+                {"label": "项目总数", "value": projects_total, "hint": "全部批次累计", "tone": "teal",
+                 "href": "/admin/analytics"},
+                {"label": "在册学生", "value": roster_total, "hint": "可用于注册核验", "tone": "green",
+                 "href": "/admin/roster"},
+                {"label": "待评审", "value": pending, "hint": "等待指导教师处理", "tone": "amber",
+                 "href": "/projects?status=pending_review"},
             ]
             recent = conn.execute(
                 """
