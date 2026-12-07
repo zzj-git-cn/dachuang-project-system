@@ -584,15 +584,12 @@
 
     var targetScroll = Math.max(0, Math.round(curScroll + delta));
     if (Math.abs(targetScroll - curScroll) > 4) {
-      positionActiveStep();
-      window.scrollTo({ top: targetScroll, behavior: 'smooth' });
-      setTimeout(function () {
-        callback();
-        setTimeout(positionActiveStep, 140);
-      }, 280);
-    } else {
-      callback();
+      var prevBehavior = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = 'auto';
+      window.scrollTo(0, targetScroll);
+      document.documentElement.style.scrollBehavior = prevBehavior;
     }
+    callback();
   }
 
   function renderCard() {
@@ -751,11 +748,21 @@
     var layer = document.createElement('div');
     layer.className = 'guide-layer';
     layer.id = 'guide-layer';
+    layer.addEventListener('click', function (e) {
+      if (e.target === layer) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
 
     var backdrop = document.createElement('div');
     backdrop.className = 'guide-backdrop-fallback';
     backdrop.hidden = true;
-    backdrop.addEventListener('click', function () { closeGuide(true); });
+    backdrop.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeGuide(true);
+    });
 
     var spotlight = document.createElement('div');
     spotlight.className = 'guide-spotlight';

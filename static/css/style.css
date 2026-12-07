@@ -2100,7 +2100,7 @@ a.metric-pod:hover .metric-pod-arrow {
   position: fixed;
   inset: 0;
   z-index: 140;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .guide-backdrop-fallback {
   position: fixed;
