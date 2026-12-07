@@ -1,2 +1,10 @@
+[project]
+name = "dachuang-project-system"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+]
+
 [tool.vercel]
 entrypoint = "wsgi:app"
