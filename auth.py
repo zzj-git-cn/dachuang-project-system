@@ -16,6 +16,7 @@ import csv
 import io
 import re
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from functools import wraps
@@ -169,6 +170,7 @@ def login():
         session["real_name"] = row["real_name"]
         session["student_id"] = row["student_id"]
         session["must_change_password"] = int(row["must_change_password"] or 0)
+        session["login_seq"] = uuid.uuid4().hex[:10]
 
         flash(f"欢迎回来，{row['real_name']}", "success")
 

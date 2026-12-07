@@ -1,47 +1,50 @@
 {% extends "base.html" %}
-{% block title %}项目列表 · 大学生创新创业项目管理系统{% endblock %}
+{% block title %}{{ '全部项目' if current_user.role != 'student' else '我的项目' }} · 大学生创新创业项目管理系统{% endblock %}
 
-{% block content %}
-<div class="page-head">
+{% block header_band %}
+<div class="page-hero">
   <div>
     <h1 class="page-title">{{ '全部项目' if current_user.role != 'student' else '我的项目' }}</h1>
     <p class="page-sub">
       {% if current_user.role == 'student' %}
-        这里只显示你负责或已成功加入的项目
+        显示由你负责或已加入的创新创业项目（当前 {{ summary.total }} 项 · 待评审 {{ summary.pending }} · 已立项 {{ summary.approved }}）
       {% else %}
-        可按状态、类型与关键词筛选全校申报项目
+        按批次、状态、类别与关键词检索全校项目（当前 {{ summary.total }} 项 · 待评审 {{ summary.pending }} · 已立项 {{ summary.approved }}）
       {% endif %}
     </p>
   </div>
-  {% if current_user.role == 'student' %}
-  <a class="btn btn-primary" href="{{ url_for('projects.new_project') }}">＋ 新建项目申报</a>
-  {% endif %}
+  <div class="head-actions">
+    {% if current_user.role == 'student' %}
+    <a class="btn btn-primary" href="{{ url_for('projects.new_project') }}">＋ 新建项目申报</a>
+    {% endif %}
+  </div>
 </div>
+{% endblock %}
 
-<div class="chips-row">
-  <span class="stat-pill"><strong>{{ summary.total }}</strong> 项目总数</span>
-  <span class="stat-pill"><strong>{{ summary.pending }}</strong> 待评审</span>
-  <span class="stat-pill"><strong>{{ summary.approved }}</strong> 已立项</span>
-  <span class="stat-pill"><strong>{{ summary.draft }}</strong> 草稿 / 退回</span>
-</div>
-
+{% block content %}
 <div class="card">
   <form method="get" action="{{ url_for('projects.project_list') }}" class="filter-bar">
-    <select class="input input-sm" name="status">
+    <select class="input input-sm" name="batch_id" aria-label="按批次筛选">
+      <option value="">全部批次</option>
+      {% for b in batches %}
+      <option value="{{ b.id }}" {% if batch_id == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+      {% endfor %}
+    </select>
+    <select class="input input-sm" name="status" aria-label="按状态筛选">
       <option value="">全部状态</option>
       {% for key, label in status_labels.items() %}
       <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <select class="input input-sm" name="category">
+    <select class="input input-sm" name="category" aria-label="按类别筛选">
       <option value="">全部类型</option>
       {% for c in categories %}
       <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
       {% endfor %}
     </select>
-    <input class="input input-sm" type="text" name="q" value="{{ keyword }}" placeholder="搜索项目名称 / 负责人">
-    <button class="btn btn-sm btn-outline" type="submit">筛选</button>
-    {% if status or category or keyword %}
+    <input class="input input-sm filter-search" type="text" name="q" value="{{ keyword }}" placeholder="搜索项目名称或负责人">
+    <button class="btn btn-sm btn-primary" type="submit">筛选</button>
+    {% if status or category or batch_id or keyword %}
     <a class="btn btn-sm btn-ghost" href="{{ url_for('projects.project_list') }}">重置</a>
     {% endif %}
   </form>
@@ -56,7 +59,7 @@
           <th>负责人</th>
           <th>状态</th>
           <th class="num">申请经费</th>
-          <th class="num">团队</th>
+          <th class="num">团队人数</th>
           <th>更新时间</th>
         </tr>
       </thead>
@@ -79,12 +82,12 @@
   </div>
   {% else %}
   <div class="empty-state">
-    <p>没有符合条件的项目。</p>
+    <p>没有找到符合条件的项目。</p>
     <p class="muted small">
       {% if current_user.role == 'student' %}
-        还没有项目？点击右上角「新建项目申报」开始吧。
+        尚未申报项目？点击右上角「新建项目申报」即可开始。
       {% else %}
-        可以调整筛选条件后再试。
+        请尝试调整上方筛选条件。
       {% endif %}
     </p>
   </div>
@@ -100,7 +103,6 @@
       if (event.target.closest('a')) { return; }
       window.location.href = row.dataset.href;
     });
-    row.style.cursor = 'pointer';
   });
 })();
 </script>

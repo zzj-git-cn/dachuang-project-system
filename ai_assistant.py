@@ -157,9 +157,9 @@ def _try_cloud(settings: dict[str, str], messages: list[dict]) -> tuple[str | No
         )
         if text:
             return text, ""
-        return None, "云端返回为空"
-    except Exception as exc:  # 网络 / 鉴权 / 解析，一律降级
-        return None, f"云端调用失败（{type(exc).__name__}）"
+        return None, "云端模型暂未返回内容"
+    except Exception:  # 网络 / 鉴权 / 解析，一律静默降级
+        return None, "云端接口暂不可达"
 
 
 def _try_ollama(settings: dict[str, str], messages: list[dict]) -> tuple[str | None, str]:
@@ -171,9 +171,9 @@ def _try_ollama(settings: dict[str, str], messages: list[dict]) -> tuple[str | N
         text = _call_openai_compat(base, "ollama", model, messages, OLLAMA_TIMEOUT)
         if text:
             return text, ""
-        return None, "本地模型返回为空"
-    except Exception as exc:
-        return None, f"本地 Ollama 不可用（{type(exc).__name__}）"
+        return None, "本地模型暂未返回内容"
+    except Exception:
+        return None, "本机 Ollama 暂未响应"
 
 
 def generate_reply(

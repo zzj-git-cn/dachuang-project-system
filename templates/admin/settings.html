@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}AI 与联系方式配置 · 大学生创新创业项目管理系统{% endblock %}
+{% block title %}系统设置 · 大学生创新创业项目管理系统{% endblock %}
+
+{% block header_band %}
+<div class="page-hero">
+  <div>
+    <h1 class="page-title">系统设置</h1>
+    <p class="page-sub">管理 AI 助手调用策略、模型接口配置以及全站展示的教务人工服务窗口</p>
+  </div>
+  <a class="btn btn-outline" href="{{ url_for('ai.qa_page') }}">前往 AI 答疑页</a>
+</div>
+{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <div>
-    <h1 class="page-title">AI 与人工联系方式配置</h1>
-    <p class="page-sub">
-      控制系统使用哪一级 AI 能力，并维护登录页与 AI 转人工卡片展示的咨询窗口
-    </p>
-  </div>
-  <a class="btn btn-ghost" href="{{ url_for('ai.qa_page') }}">预览 AI 答疑页</a>
-</div>
-
 <form method="post" action="{{ url_for('ai.admin_settings') }}" class="form">
   <div class="layout-2col">
     <div class="stack">
       <section class="card">
-        <h2 class="card-title">AI 调用模式</h2>
+        <h2 class="card-title">AI 服务运行模式</h2>
         <div class="mode-options">
           {% for mode in modes %}
           <label class="mode-option{% if settings.ai_mode == mode %} is-selected{% endif %}">
@@ -26,11 +26,11 @@
               <strong>{{ mode_titles[mode] }}</strong>
               <span class="muted small">
                 {% if mode == 'auto' %}
-                  优先云端 API，失败转本地 Ollama，再失败落到内置规则库，全程不报错
+                  优先调用云端接口，不可用时自动切换至本机 Ollama，最终回落内置政策规则库
                 {% elif mode == 'ollama_only' %}
-                  跳过云端，仅调用本机 Ollama；不可用时仍会优雅降级到内置引擎
+                  仅调用本机 Ollama 服务；服务未启动时自动回落内置规则库
                 {% else %}
-                  完全离线，只用内置规则与 FAQ 知识库，最快也最可控
+                  完全使用本地规则与政策问答库，响应迅速且不发起网络请求
                 {% endif %}
               </span>
             </span>
@@ -41,30 +41,30 @@
 
       <section class="card">
         <div class="card-head">
-          <h2 class="card-title">云端大模型（一级）</h2>
-          <span class="muted small">OpenAI 兼容接口</span>
+          <h2 class="card-title">云端大模型接口</h2>
+          <span class="muted small">OpenAI 兼容协议</span>
         </div>
         <div class="preset-row">
           <button class="btn btn-sm btn-outline" type="button"
                   data-preset-base="{{ presets.deepseek.base }}" data-preset-model="{{ presets.deepseek.model }}">
-            一键填入 DeepSeek 官方地址
+            填入 DeepSeek 预设
           </button>
           <button class="btn btn-sm btn-outline" type="button"
                   data-preset-base="{{ presets.dashscope.base }}" data-preset-model="{{ presets.dashscope.model }}">
-            一键填入阿里百炼地址
+            填入阿里百炼预设
           </button>
         </div>
 
         <label class="field">
-          <span class="field-label">API Base URL <em>留空表示不启用云端</em></span>
+          <span class="field-label">API Base URL <em>留空则跳过云端调用</em></span>
           <input class="input" type="text" name="ai_api_base" id="ai_api_base"
                  value="{{ settings.ai_api_base }}" placeholder="{{ presets.deepseek.base }}">
         </label>
         <div class="form-grid">
           <label class="field">
-            <span class="field-label">API Key <em>仅保存在本机数据库</em></span>
+            <span class="field-label">API Key <em>仅存储于本机数据库</em></span>
             <input class="input" type="password" name="ai_api_key" autocomplete="new-password"
-                   placeholder="{{ '已配置，留空则保持不变' if settings.ai_api_key else '尚未配置' }}">
+                   placeholder="{{ '已配置，留空保持不变' if settings.ai_api_key else '尚未配置' }}">
           </label>
           <label class="field">
             <span class="field-label">模型名称</span>
@@ -80,31 +80,27 @@
 
       <section class="card">
         <div class="card-head">
-          <h2 class="card-title">本地 Ollama（二级）</h2>
-          <span class="muted small">本机检测到：{{ detected_model }}</span>
+          <h2 class="card-title">本机 Ollama 配置</h2>
+          <span class="tag">检测到 {{ detected_model }}</span>
         </div>
         <div class="form-grid">
           <label class="field">
-            <span class="field-label">Ollama Base URL</span>
+            <span class="field-label">服务地址</span>
             <input class="input" type="text" name="ollama_base"
                    value="{{ settings.ollama_base }}" placeholder="{{ settings.ollama_base }}">
           </label>
           <label class="field">
-            <span class="field-label">本地模型名</span>
+            <span class="field-label">模型名称</span>
             <input class="input" type="text" name="ollama_model"
                    value="{{ settings.ollama_model }}" placeholder="{{ detected_model }}">
           </label>
         </div>
-        <p class="muted small">
-          本地模型需支持 OpenAI 兼容接口（Ollama 默认已支持）。服务未启动时会立刻失败并降级，不会卡住页面。
-        </p>
       </section>
     </div>
 
     <div class="stack">
       <section class="card">
-        <h2 class="card-title">人工联系方式</h2>
-        <p class="muted small">保存后立即同步到登录页「忘记密码」弹窗与 AI 转人工卡片</p>
+        <h2 class="card-title">教务人工服务窗口</h2>
         <label class="field">
           <span class="field-label">联系人 / 窗口名称</span>
           <input class="input" type="text" name="human_contact_name"
@@ -128,20 +124,16 @@
       </section>
 
       <section class="card card--plain">
-        <h2 class="card-title">当前生效状态</h2>
+        <h2 class="card-title">当前生效配置</h2>
         <dl class="info-grid">
-          <dt>调用模式</dt><dd>{{ mode_titles[settings.ai_mode] }}</dd>
-          <dt>云端地址</dt><dd>{{ settings.ai_api_base or '（未配置，自动跳过）' }}</dd>
+          <dt>运行模式</dt><dd>{{ mode_titles[settings.ai_mode] }}</dd>
+          <dt>云端地址</dt><dd>{{ settings.ai_api_base or '未配置' }}</dd>
           <dt>密钥状态</dt><dd>{{ '已配置' if settings.ai_api_key else '未配置' }}</dd>
           <dt>本地模型</dt><dd>{{ settings.ollama_model }}</dd>
         </dl>
-        <div class="divider"></div>
-        <p class="muted small">
-          提示：AI 生成内容仅作辅助，最终评审结论以指导教师与学院意见为准。请勿在申报书中填写真实密钥。
-        </p>
       </section>
 
-      <button class="btn btn-primary btn-block" type="submit">保存配置</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">保存系统配置</button>
     </div>
   </div>
 </form>

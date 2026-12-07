@@ -613,6 +613,7 @@ def withdraw_project(pid: int):
 def project_list():
     status = (request.args.get("status") or "").strip()
     category = (request.args.get("category") or "").strip()
+    batch_id = (request.args.get("batch_id") or "").strip()
     keyword = (request.args.get("q") or "").strip()
 
     sql = """
@@ -640,6 +641,9 @@ def project_list():
     if category in PROJECT_CATEGORIES:
         sql += " AND p.category = ?"
         params.append(category)
+    if batch_id.isdigit():
+        sql += " AND p.batch_id = ?"
+        params.append(int(batch_id))
     if keyword:
         sql += " AND (p.title LIKE ? OR u.real_name LIKE ?)"
         params.extend([f"%{keyword}%", f"%{keyword}%"])
@@ -648,6 +652,12 @@ def project_list():
 
     with _db() as conn:
         projects = [dict(row) for row in conn.execute(sql, params).fetchall()]
+        batches = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT id, name FROM batches ORDER BY start_date DESC, id DESC"
+            ).fetchall()
+        ]
         summary = {
             "total": len(projects),
             "pending": sum(1 for p in projects if p["status"] == "pending_review"),
@@ -658,9 +668,11 @@ def project_list():
     return render_template(
         "projects/list.html",
         projects=projects,
+        batches=batches,
         summary=summary,
         status=status,
         category=category,
+        batch_id=batch_id,
         keyword=keyword,
         categories=PROJECT_CATEGORIES,
     )
@@ -831,6 +843,8 @@ def invite_member(pid: int):
 
         if project["leader_id"] != user["id"]:
             return _forbidden("只有项目负责人可以邀请队友")
+        if project["status"] in ("completed", "rejected"):
+            return _bad_request("当前项目状态已锁定或已终止，不能继续邀请成员")
 
         if not (len(student_id) == 12 and student_id.isdigit()):
             flash("请输入 12 位纯数字学号", "error")

@@ -6,148 +6,254 @@
   <title>{% block title %}大学生创新创业项目管理系统{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"
+      {% if current_user %}
+      data-endpoint="{{ request.endpoint }}"
+      data-role="{{ current_user.role }}"
+      data-uid="{{ current_user.id }}"
+      data-uname="{{ current_user.real_name }}"
+      data-login-seq="{{ session.get('login_seq', 'seed') }}"
+      {% endif %}>
 
-{% set page_titles = {
-  'index': '工作台',
-  'projects.project_list': '项目列表',
-  'projects.project_detail': '项目详情',
-  'projects.new_project': '项目申报',
-  'projects.edit_project': '编辑申报材料',
-  'projects.admin_batches': '申报批次管理',
-  'projects.notifications': '通知中心',
-  'auth.admin_users': '用户管理',
-  'auth.admin_roster': '在校生名册',
-  'auth.change_password': '修改密码',
-  'ai.qa_page': 'AI 政策答疑',
-  'ai.admin_settings': 'AI 与联系方式配置',
-  'workflow.review_list': '评审中心',
-  'workflow.analytics': '数据看板'
-} %}
-{% set page_groups = {
-  'index': '首页',
-  'projects.project_list': '项目管理',
-  'projects.project_detail': '项目管理',
-  'projects.new_project': '项目管理',
-  'projects.edit_project': '项目管理',
-  'projects.admin_batches': '管理中心',
-  'projects.notifications': '个人中心',
-  'auth.admin_users': '管理中心',
-  'auth.admin_roster': '管理中心',
-  'auth.change_password': '个人中心',
-  'ai.qa_page': '智能服务',
-  'ai.admin_settings': '管理中心',
-  'workflow.review_list': '教学评审',
-  'workflow.analytics': '管理中心'
-} %}
-{% set page_name = page_titles.get(request.endpoint, '工作台') %}
-{% set page_group = page_groups.get(request.endpoint, '首页') %}
+<div class="route-progress" id="route-progress" aria-hidden="true"></div>
 
-<div class="app-shell{% if not current_user %} app-shell--auth{% endif %}">
+{% set admin_endpoints = ('projects.admin_batches', 'auth.admin_roster', 'auth.admin_users', 'ai.admin_settings') %}
+
+<div class="portal-shell">
 
   {% if current_user %}
-  <aside class="sidebar">
-    <div class="sidebar-brand">
-      <img class="gcu-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
-           alt="广州城市理工学院">
-      <p class="brand-title">大创项目管理系统</p>
-      <p class="brand-sub">计算机工程学院 / 第 7 组</p>
+  <header class="floating-nav-dock" id="floating-nav">
+    <div class="floating-pill">
+      <a class="pill-brand" href="{{ url_for('index') }}">
+        <img class="pill-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}" alt="广州城市理工学院">
+        <span class="pill-brand-sep" aria-hidden="true"></span>
+        <span class="pill-brand-tag">大创空间</span>
+      </a>
+
+      <nav class="pill-menu" aria-label="主导航">
+        <a class="pill-link{% if request.endpoint == 'index' %} is-active{% endif %}"
+           href="{{ url_for('index') }}">工作台</a>
+
+        <a class="pill-link{% if request.path.startswith('/projects') and request.path != '/projects/new' %} is-active{% endif %}"
+           href="{{ url_for('projects.project_list') }}">
+          {{ '我的项目' if current_user.role == 'student' else '全部项目' }}
+        </a>
+
+        {% if current_user.role == 'student' %}
+        <a class="pill-link{% if request.path == '/projects/new' %} is-active{% endif %}"
+           href="{{ url_for('projects.new_project') }}">项目申报</a>
+        {% elif current_user.role == 'teacher' %}
+        <a class="pill-link{% if request.endpoint == 'workflow.review_list' %} is-active{% endif %}"
+           href="{{ url_for('workflow.review_list') }}">评审中心</a>
+        {% elif current_user.role == 'admin' %}
+        <a class="pill-link{% if request.endpoint == 'workflow.analytics' %} is-active{% endif %}"
+           href="{{ url_for('workflow.analytics') }}">数据看板</a>
+        {% endif %}
+
+        <a class="pill-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
+           href="{{ url_for('ai.qa_page') }}">AI 答疑</a>
+
+        <a class="pill-link{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
+           href="{{ url_for('projects.notifications') }}">
+          通知
+          {% if unread_count %}<span class="nav-dot-badge">{{ unread_count }}</span>{% endif %}
+        </a>
+
+        {% if current_user.role == 'admin' %}
+        <div class="nav-drop{% if request.endpoint in admin_endpoints %} is-active{% endif %}">
+          <button type="button" class="nav-drop-trigger">管理中心 ▾</button>
+          <div class="nav-drop-menu">
+            <a class="nav-drop-item{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
+               href="{{ url_for('projects.admin_batches') }}">批次管理</a>
+            <a class="nav-drop-item{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
+               href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
+            <a class="nav-drop-item{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"
+               href="{{ url_for('auth.admin_users') }}">用户管理</a>
+            <div class="nav-drop-sep"></div>
+            <a class="nav-drop-item{% if request.endpoint == 'ai.admin_settings' %} is-active{% endif %}"
+               href="{{ url_for('ai.admin_settings') }}">系统设置</a>
+          </div>
+        </div>
+        {% endif %}
+      </nav>
+
+      <div class="pill-right">
+        {% if current_user.role == 'student' and request.path != '/projects/new' %}
+        <a class="pill-cta" href="{{ url_for('projects.new_project') }}">＋ 发起申报</a>
+        {% elif current_user.role == 'teacher' and request.endpoint != 'workflow.review_list' %}
+        <a class="pill-cta" href="{{ url_for('workflow.review_list') }}">待评项目</a>
+        {% elif current_user.role == 'admin' and request.endpoint != 'workflow.analytics' %}
+        <a class="pill-cta" href="{{ url_for('workflow.analytics') }}">数据总览</a>
+        {% endif %}
+
+        <button type="button" class="pill-help-btn" id="btn-page-help" title="查看当前页面功能引导">
+          <span class="pill-help-mark" aria-hidden="true">?</span>
+          <span>帮助</span>
+        </button>
+
+        <div class="nav-drop">
+          <button type="button" class="pill-user-btn" title="{{ current_user.real_name }}">
+            <span class="pill-user-name">{{ current_user.real_name }}</span>
+            <span class="pill-avatar" aria-hidden="true">{{ current_user.real_name[0] }}</span>
+          </button>
+          <div class="nav-drop-menu nav-drop-menu--right">
+            <div class="nav-drop-item muted" style="pointer-events:none;font-size:12px;">
+              {{ role_labels[current_user.role] }} · {{ current_user.college }}
+            </div>
+            <div class="nav-drop-sep"></div>
+            <a class="nav-drop-item" href="{{ url_for('auth.change_password') }}">修改密码</a>
+            <a class="nav-drop-item nav-drop-item--danger" href="{{ url_for('auth.logout') }}">退出登录</a>
+          </div>
+        </div>
+      </div>
     </div>
+  </header>
 
-    <nav class="side-nav">
-      <a class="side-link{% if request.endpoint == 'index' %} is-active{% endif %}"
-         href="{{ url_for('index') }}">工作台</a>
-
-      <a class="side-link{% if request.path.startswith('/projects') and request.path != '/projects/new' %} is-active{% endif %}"
-         href="{{ url_for('projects.project_list') }}">
-        {{ '我的项目' if current_user.role == 'student' else '项目列表' }}
-      </a>
-
-      {% if current_user.role == 'student' %}
-      <a class="side-link{% if request.path == '/projects/new' %} is-active{% endif %}"
-         href="{{ url_for('projects.new_project') }}">项目申报</a>
-      {% endif %}
-
-      {% if current_user.role == 'teacher' %}
-      <a class="side-link{% if request.endpoint == 'workflow.review_list' %} is-active{% endif %}"
-         href="{{ url_for('workflow.review_list') }}">评审中心</a>
-      {% endif %}
-
-      <a class="side-link{% if request.endpoint == 'ai.qa_page' %} is-active{% endif %}"
-         href="{{ url_for('ai.qa_page') }}">AI 政策答疑</a>
-
-      <a class="side-link{% if request.endpoint == 'projects.notifications' %} is-active{% endif %}"
-         href="{{ url_for('projects.notifications') }}">
-        站内通知
-        {% if unread_count %}<span class="side-badge">{{ unread_count }}</span>{% endif %}
-      </a>
-
-      {% if current_user.role == 'admin' %}
-      <p class="side-group-title">管理中心</p>
-      <a class="side-link{% if request.endpoint == 'projects.admin_batches' %} is-active{% endif %}"
-         href="{{ url_for('projects.admin_batches') }}">批次管理</a>
-      <a class="side-link{% if request.endpoint == 'auth.admin_roster' %} is-active{% endif %}"
-         href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
-      <a class="side-link{% if request.endpoint == 'auth.admin_users' %} is-active{% endif %}"
-         href="{{ url_for('auth.admin_users') }}">用户管理</a>
-      <a class="side-link{% if request.endpoint == 'workflow.analytics' %} is-active{% endif %}"
-         href="{{ url_for('workflow.analytics') }}">数据看板</a>
-      <a class="side-link{% if request.endpoint == 'ai.admin_settings' %} is-active{% endif %}"
-         href="{{ url_for('ai.admin_settings') }}">系统设置</a>
-      {% endif %}
-    </nav>
-  </aside>
-  {% endif %}
-
-  <div class="workspace">
-    {% if current_user %}
-    <header class="topbar">
-      <div class="topbar-left">
-        <span class="topbar-title">{{ page_name }}</span>
-        <span class="topbar-path">{{ page_group }}</span>
-      </div>
-      <div class="topbar-right">
-        <span class="topbar-user">{{ current_user.real_name }}</span>
-        <span class="topbar-role">{{ role_labels[current_user.role] }}</span>
-        <a class="topbar-link" href="{{ url_for('auth.change_password') }}">修改密码</a>
-        <span class="topbar-sep"></span>
-        <a class="topbar-link" href="{{ url_for('auth.logout') }}">退出登录</a>
-      </div>
-    </header>
-
-    {% if current_user.must_change_password %}
-    <div class="pwd-banner" role="alert">
+  {% if current_user.must_change_password %}
+  <div class="container pwd-banner" role="alert">
+    <div class="pwd-banner-inner">
       <span class="pwd-banner-mark">!</span>
       <span>当前仍在使用初始密码，请尽快修改以保障账号与项目数据安全。</span>
       <a class="pwd-banner-link" href="{{ url_for('auth.change_password') }}">立即修改</a>
     </div>
-    {% endif %}
-    {% endif %}
-
-    <main class="workspace-body">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-      <div class="flash-stack">
-        {% for category, message in messages %}
-        <div class="flash flash--{{ category }}">{{ message }}</div>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% endwith %}
-
-      {% block content %}{% endblock %}
-    </main>
-
-    <footer class="app-footer">
-      <span>大学生创新创业项目管理系统</span>
-      <span class="footer-sep">·</span>
-      <span>软件基础实践 · 第 7 组</span>
-      <span class="footer-sep">·</span>
-      <span>© {{ current_year }}</span>
-    </footer>
   </div>
+  {% endif %}
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-toast-host" id="flash-toast-host" role="status" aria-live="polite">
+    {% for category, message in messages %}
+    <div class="flash flash--{{ category }}" data-toast-cat="{{ category }}">
+      <span>{{ message }}</span>
+      <button type="button" class="flash-close" aria-label="关闭提示">×</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <main class="portal-main" id="portal-main">
+    <div class="container">
+      {% block header_band %}{% endblock %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  {% else %}
+  <main class="auth-stage">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-stack">
+      {% for category, message in messages %}
+      <div class="flash flash--{{ category }}">
+        <span>{{ message }}</span>
+        <button type="button" class="flash-close" aria-label="关闭提示">×</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% block auth_content %}{% endblock %}
+  </main>
+  {% endif %}
+
+  <footer class="app-footer">
+    <span>广州城市理工学院 · 计算机工程学院</span>
+    <span>·</span>
+    <span>大学生创新创业项目管理系统（第 7 组）</span>
+    <span>·</span>
+    <span>© {{ current_year }}</span>
+  </footer>
 </div>
 
+<script>
+(function () {
+  document.documentElement.classList.add('js-ready');
+
+  /* 1) 悬浮胶囊吸顶滚动阴影反馈 */
+  var dock = document.getElementById('floating-nav');
+  if (dock) {
+    var onScroll = function () {
+      dock.classList.toggle('is-scrolled', window.scrollY > 10);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+
+  /* 2) Toast 关闭与 success 自动柔和淡出 */
+  document.querySelectorAll('.flash').forEach(function (el) {
+    var dismiss = function () {
+      el.classList.add('is-leaving');
+      setTimeout(function () { el.remove(); }, 280);
+    };
+    var btn = el.querySelector('.flash-close');
+    if (btn) { btn.addEventListener('click', dismiss); }
+    if (el.dataset.toastCat === 'success') {
+      setTimeout(dismiss, 3600);
+    }
+  });
+
+  /* 3) 首屏利落错峰浮现 + 屏外提前渐现（附兜底，绝不隐身白屏） */
+  var main = document.getElementById('portal-main');
+  if (main) {
+    var targets = main.querySelectorAll(
+      '.home-greet, .page-hero, .spotlight-stage, .metric-pod, .kpi-card, .showcase-card, .quick-pill-card, .review-card, .invite-card, .card, .view-tabs'
+    );
+    var vh = window.innerHeight || 900;
+    var step = 0;
+    var offscreen = [];
+
+    targets.forEach(function (el) {
+      if (el.closest('.card') && el !== el.closest('.card')) { return; }
+      var rect = el.getBoundingClientRect();
+      if (rect.top < vh + 60) {
+        el.style.setProperty('--d', Math.min(step * 26, 130) + 'ms');
+        el.classList.add('reveal');
+        step++;
+      } else {
+        offscreen.push(el);
+      }
+    });
+
+    if (offscreen.length) {
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { rootMargin: '80px 0px 80px 0px', threshold: 0.01 });
+
+        offscreen.forEach(function (el) {
+          el.classList.add('scroll-reveal');
+          io.observe(el);
+        });
+      }
+      setTimeout(function () {
+        offscreen.forEach(function (el) { el.classList.add('is-visible'); });
+      }, 650);
+    }
+  }
+
+  /* 3) 页面切换轻柔微光进度指示 */
+  var bar = document.getElementById('route-progress');
+  if (bar) {
+    document.addEventListener('click', function (e) {
+      var link = e.target.closest('a[href]');
+      if (!link || link.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+      var href = link.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#' || href.indexOf('template/download') !== -1 || href.indexOf('export.csv') !== -1 || href.indexOf('/attachment') !== -1 || href.indexOf('/final-report') !== -1) {
+        return;
+      }
+      bar.classList.add('is-loading');
+    });
+  }
+})();
+</script>
+<script src="{{ url_for('static', filename='js/guide.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

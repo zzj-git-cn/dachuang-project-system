@@ -2,14 +2,30 @@
 {% block title %}登录 · 大学生创新创业项目管理系统{% endblock %}
 {% block body_class %}auth-body{% endblock %}
 
-{% block content %}
-<div class="auth-wrap">
-  <div class="auth-card">
-    <div class="auth-brand">
-      <img class="auth-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
-           alt="广州城市理工学院">
-      <h1 class="auth-title">大学生创新创业项目管理系统</h1>
-      <p class="auth-sub">计算机工程学院 · 第 7 组</p>
+{% block auth_content %}
+<div class="auth-split">
+  <section class="auth-aside">
+    <div>
+      <div class="auth-brand-pill">
+        <img src="{{ url_for('static', filename='img/gcu_logo.png') }}" alt="广州城市理工学院">
+      </div>
+      <h1 class="auth-aside-title">大学生创新创业<br>项目管理系统</h1>
+      <p class="auth-aside-desc">
+        面向全校师生的创新创业训练计划协作空间，贯通立项申报、导师评阅、过程与经费台账及结题验收全链路。
+      </p>
+      <ol class="auth-flow">
+        <li><span class="auth-flow-num">1</span><span>在线立项与组队协作，内置格式预审与政策问答</span></li>
+        <li><span class="auth-flow-num">2</span><span>指导教师在线打分评阅，学院终审核定项目经费</span></li>
+        <li><span class="auth-flow-num">3</span><span>阶段日志与经费防超支核算，结题归档全程留痕</span></li>
+      </ol>
+    </div>
+    <p class="auth-aside-foot">广州城市理工学院 · 计算机工程学院</p>
+  </section>
+
+  <section class="auth-main">
+    <div class="auth-main-head">
+      <h2 class="auth-main-title">欢迎登录</h2>
+      <p class="auth-main-sub">请使用学生实名账号或教职工账号进入工作台</p>
     </div>
 
     <form method="post" action="{{ url_for('auth.login') }}" class="form" autocomplete="off">
@@ -21,43 +37,36 @@
       <label class="field">
         <span class="field-label">密码</span>
         <input class="input" type="password" name="password" id="password"
-               placeholder="请输入密码" required>
+               placeholder="请输入登录密码" required>
       </label>
-      <button class="btn btn-primary btn-block" type="submit">登录</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">进入工作台</button>
     </form>
 
     <div class="auth-links">
-      <a href="{{ url_for('auth.register') }}">还没有账号？立即注册</a>
+      <a href="{{ url_for('auth.register') }}">学生首次使用？实名注册</a>
       <button class="link-btn" type="button" data-open-modal="forgot-modal">忘记密码？</button>
     </div>
 
     <div class="quick-login">
-      <span class="quick-title">演示账号一键填充</span>
-      <div class="quick-btns">
-        <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">
-          学生负责人 student1
-        </button>
-        <button type="button" class="chip" data-fill-user="student2" data-fill-pass="123456">
-          队友 student2
-        </button>
-        <button type="button" class="chip" data-fill-user="teacher1" data-fill-pass="123456">
-          指导教师 teacher1
-        </button>
-        <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">
-          管理员 admin
-        </button>
+      <div class="quick-title">
+        <span>演示账号一键体验</span>
+        <span class="muted">点击自动填入</span>
       </div>
-      <p class="quick-tip">演示账号仅用于课程验收，正式使用请及时修改密码。</p>
+      <div class="quick-btns">
+        <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">学生负责人 student1</button>
+        <button type="button" class="chip" data-fill-user="student2" data-fill-pass="123456">团队成员 student2</button>
+        <button type="button" class="chip" data-fill-user="teacher1" data-fill-pass="123456">指导教师 teacher1</button>
+        <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">系统管理员 admin</button>
+      </div>
     </div>
-  </div>
+  </section>
 </div>
 
 <div class="modal" id="forgot-modal" hidden>
   <div class="modal-card">
-    <h3 class="modal-title">忘记密码怎么办？</h3>
+    <h3 class="modal-title">忘记密码指引</h3>
     <p class="modal-text">
-      系统不提供在线自助找回。请携带学生证或工号联系管理员人工核验身份后重置密码；
-      重置结果为<strong>学号后 6 位</strong>，登录后请立即修改。
+      账号密码不支持在线自助找回。请携带学生证或工号联系学院管理员核验身份后重置，重置后的初始密码为<strong>学号后 6 位</strong>，登录后请及时修改。
     </p>
     <ul class="contact-list">
       <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>

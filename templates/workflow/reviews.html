@@ -1,19 +1,21 @@
 {% extends "base.html" %}
 {% block title %}评审中心 · 大学生创新创业项目管理系统{% endblock %}
 
-{% block content %}
-<div class="page-head">
+{% block header_band %}
+<div class="page-hero">
   <div>
     <h1 class="page-title">评审中心</h1>
-    <p class="page-sub">查看待评审申报并给出评分与结论；推荐立项后进入管理员终审</p>
+    <p class="page-sub">查看待评审立项材料并给出评分与意见；推荐立项的项目将流转至学院终审</p>
   </div>
-  <span class="tag">待评审 {{ pending|length }} 项</span>
+  <span class="tag tag--purple">待评审 {{ pending|length }} 项</span>
 </div>
+{% endblock %}
 
+{% block content %}
 <section class="section">
   <div class="section-head">
     <h2 class="section-title">待评审项目</h2>
-    <span class="muted small">按提交时间从早到晚排列</span>
+    <span class="muted small">按提交先后顺序排列</span>
   </div>
 
   {% if pending %}
@@ -34,15 +36,15 @@
         <div><dt>提交时间</dt><dd>{{ p.created_at }}</dd></div>
       </dl>
       <a class="btn btn-sm btn-primary" href="{{ url_for('projects.project_detail', pid=p.id) }}">
-        查看材料并评审
+        查阅材料并评审
       </a>
     </article>
     {% endfor %}
   </div>
   {% else %}
   <div class="card empty-state">
-    <p>当前没有待评审的项目。</p>
-    <p class="muted small">学生提交申报后会出现在这里。</p>
+    <p>当前没有待评审的申报项目。</p>
+    <p class="muted small">学生提交立项申报后将自动出现在此列表。</p>
   </div>
   {% endif %}
 </section>
@@ -54,17 +56,17 @@
   </div>
 
   {% if history %}
-  <div class="card">
+  <div class="card card--flush">
     <div class="table-wrap">
       <table class="table">
         <thead>
           <tr>
-            <th>项目</th>
+            <th>项目名称</th>
             <th>评审人</th>
             <th class="num">评分</th>
             <th>结论</th>
             <th>评审意见</th>
-            <th>时间</th>
+            <th>评审时间</th>
           </tr>
         </thead>
         <tbody>
@@ -74,9 +76,9 @@
               <a href="{{ url_for('projects.project_detail', pid=r.project_id) }}">{{ r.project_title }}</a>
             </td>
             <td>{{ r.reviewer_name }}</td>
-            <td class="num">{{ r.score }}</td>
+            <td class="num"><strong>{{ r.score }}</strong></td>
             <td>
-              {% if r.decision == 'recommend' %}
+              {% if r.decision in ('recommend', 'approved') %}
               <span class="status status-approved">推荐立项</span>
               {% else %}
               <span class="status status-returned">退回修改</span>
@@ -91,7 +93,7 @@
     </div>
   </div>
   {% else %}
-  <div class="card empty-state"><p>还没有评审记录。</p></div>
+  <div class="card empty-state"><p>暂无历史评审记录。</p></div>
   {% endif %}
 </section>
 {% endblock %}

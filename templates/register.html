@@ -1,47 +1,58 @@
 {% extends "base.html" %}
-{% block title %}注册 · 大学生创新创业项目管理系统{% endblock %}
+{% block title %}学生注册 · 大学生创新创业项目管理系统{% endblock %}
 {% block body_class %}auth-body{% endblock %}
 
-{% block content %}
-<div class="auth-wrap">
-  <div class="auth-card auth-card--wide">
-    <div class="auth-brand">
-      <img class="auth-logo" src="{{ url_for('static', filename='img/gcu_logo.png') }}"
-           alt="广州城市理工学院">
-      <h1 class="auth-title">大学生创新创业项目管理系统</h1>
-      <p class="auth-sub">学生注册 · 仅面向已录入学院名册的在册学生</p>
+{% block auth_content %}
+<div class="auth-split auth-split--register">
+  <section class="auth-aside">
+    <div>
+      <div class="auth-brand-pill">
+        <img src="{{ url_for('static', filename='img/gcu_logo.png') }}" alt="广州城市理工学院">
+      </div>
+      <h1 class="auth-aside-title">在册学生实名注册</h1>
+      <p class="auth-aside-desc">
+        仅面向已录入学院在册名册的学生开放注册，请如实填写 12 位学号与本人姓名。
+      </p>
+      <ol class="auth-flow">
+        <li><span class="auth-flow-num">1</span><span>系统自动校验学号与姓名是否与学院名册一致</span></li>
+        <li><span class="auth-flow-num">2</span><span>核验通过后自动关联所属学院，无需手动填写</span></li>
+        <li><span class="auth-flow-num">3</span><span>如提示核验未通过，请联系教务办补充名册记录</span></li>
+      </ol>
     </div>
+    <p class="auth-aside-foot">广州城市理工学院 · 计算机工程学院</p>
+  </section>
 
-    <div class="notice notice--info">
-      注册时系统会拿你的<strong>学号 + 姓名</strong>与学院名册逐字比对，比对通过后自动带出所属学院。
-      如提示核验未通过，说明名册尚未更新，请联系管理员补充后再试。
+  <section class="auth-main">
+    <div class="auth-main-head">
+      <h2 class="auth-main-title">创建学生账号</h2>
+      <p class="auth-main-sub">每个学号仅可绑定一个系统账号</p>
     </div>
 
     <form method="post" action="{{ url_for('auth.register') }}" class="form" autocomplete="off">
       <div class="form-grid">
         <label class="field">
-          <span class="field-label">学号 <em>12 位纯数字</em></span>
+          <span class="field-label">学号 <em>12 位数字</em></span>
           <input class="input" type="text" name="student_id" maxlength="12" inputmode="numeric"
                  pattern="\d{12}" value="{{ form.student_id or '' }}"
-                 placeholder="例如 202501020003" required>
+                 placeholder="例如 202501020003" required autofocus>
         </label>
         <label class="field">
           <span class="field-label">真实姓名 <em>须与名册一致</em></span>
           <input class="input" type="text" name="real_name" value="{{ form.real_name or '' }}"
-                 placeholder="请输入身份证上的姓名" required>
+                 placeholder="请输入真实姓名" required>
         </label>
       </div>
 
       <label class="field">
-        <span class="field-label">用户名 <em>至少 3 个字符</em></span>
+        <span class="field-label">登录用户名 <em>至少 3 个字符</em></span>
         <input class="input" type="text" name="username" minlength="3" value="{{ form.username or '' }}"
-               placeholder="登录时使用，例如 student3" required>
+               placeholder="例如 student3" required>
       </label>
 
       <div class="form-grid">
         <label class="field">
-          <span class="field-label">密码 <em>至少 6 位</em></span>
-          <input class="input" type="password" name="password" minlength="6" placeholder="请设置登录密码" required>
+          <span class="field-label">登录密码 <em>至少 6 位</em></span>
+          <input class="input" type="password" name="password" minlength="6" placeholder="请设置密码" required>
         </label>
         <label class="field">
           <span class="field-label">确认密码</span>
@@ -49,12 +60,12 @@
         </label>
       </div>
 
-      <button class="btn btn-primary btn-block" type="submit">提交注册</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">完成实名注册</button>
     </form>
 
     <div class="auth-links auth-links--center">
       <a href="{{ url_for('auth.login') }}">已有账号？返回登录</a>
     </div>
-  </div>
+  </section>
 </div>
 {% endblock %}

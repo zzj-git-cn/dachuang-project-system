@@ -1,142 +1,191 @@
 {% extends "base.html" %}
 {% block title %}工作台 · 大学生创新创业项目管理系统{% endblock %}
 
-{% macro app_icon(href) -%}
-  {%- if href == '/admin/analytics' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20V10.5"/><path d="M9.5 20V4.5"/><path d="M15.5 20v-6.5"/><path d="M21 20H2.5"/></svg>
-  {%- elif href == '/admin/batches' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/></svg>
+{% macro tool_icon(href) -%}
+  {%- if href == '/projects/new' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9z"/><path d="M14 3.5v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
   {%- elif href == '/projects' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l1.8 2H19a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-  {%- elif href == '/admin/users' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.6 19.5a5.4 5.4 0 0 1 10.8 0"/><path d="M16.2 5.6a3 3 0 0 1 0 5.6"/><path d="M17.4 15.6a5 5 0 0 1 3 3.9"/></svg>
-  {%- elif href == '/admin/roster' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/><circle cx="19" cy="17.5" r="2.2"/></svg>
-  {%- elif href == '/admin/settings' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17.5 7h2.5M4 12h3.5M12 12h8M4 17h7M15.5 17h4.5"/><circle cx="15" cy="7" r="2.1"/><circle cx="9.5" cy="12" r="2.1"/><circle cx="13" cy="17" r="2.1"/></svg>
-  {%- elif href == '/projects/new' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9z"/><path d="M14 3.5v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
-  {%- elif href == '/notifications' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.4L4.8 16.2h14.4l-1.7-3.8V9A5.5 5.5 0 0 0 12 3.5z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.8l1.8 2H19a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
   {%- elif href == '/ai/qa' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12.5a7.5 7.5 0 0 1-10.9 6.7L4.5 20.5l1.3-4.9A7.5 7.5 0 1 1 20.5 12.5z"/><path d="M9.8 10.5h.01M12.6 10.5h.01M15.4 10.5h.01"/></svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a7.5 7.5 0 0 1-11 6.6L4.5 20l1.3-4.8A7.5 7.5 0 1 1 20.5 12z"/><path d="M9.5 11.5h.01M12.5 11.5h.01M15.5 11.5h.01"/></svg>
+  {%- elif href == '/notifications' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.4L4.8 16.2h14.4l-1.7-3.8V9A5.5 5.5 0 0 0 12 3.5z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
   {%- elif href == '/reviews' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.8 2.8L16.4 9"/></svg>
-  {%- elif href == '/change-password' -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10" width="15" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14v2.5"/></svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.8 2.8L16.4 9"/></svg>
+  {%- elif href == '/admin/analytics' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-7M21 20H3"/></svg>
+  {%- elif href == '/admin/batches' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/></svg>
+  {%- elif href == '/admin/roster' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/><circle cx="18.5" cy="17.5" r="2.2"/></svg>
+  {%- elif href == '/admin/users' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.6 19.5a5.4 5.4 0 0 1 10.8 0"/><path d="M16.2 5.6a3 3 0 0 1 0 5.6"/><path d="M17.4 15.6a5 5 0 0 1 3 3.9"/></svg>
+  {%- elif href == '/admin/settings' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17.5 7h2.5M4 12h3.5M12 12h8M4 17h7M15.5 17h4.5"/><circle cx="15" cy="7" r="2.1"/><circle cx="9.5" cy="12" r="2.1"/><circle cx="13" cy="17" r="2.1"/></svg>
+  {%- elif href == '/projects/template/download' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
   {%- else -%}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8.5v4l2.5 1.5"/></svg>
-  {%- endif -%}
-{%- endmacro %}
-
-{% macro app_label(href) -%}
-  {%- if href == '/admin/analytics' -%}数据看板
-  {%- elif href == '/admin/batches' -%}批次管理
-  {%- elif href == '/projects' -%}{{ '我的项目' if current_user.role == 'student' else '全部项目' }}
-  {%- elif href == '/admin/users' -%}用户管理
-  {%- elif href == '/admin/roster' -%}名册管理
-  {%- elif href == '/admin/settings' -%}AI 配置
-  {%- elif href == '/projects/new' -%}项目申报
-  {%- elif href == '/notifications' -%}站内通知
-  {%- elif href == '/ai/qa' -%}AI 答疑
-  {%- elif href == '/reviews' -%}评审中心
-  {%- elif href == '/change-password' -%}修改密码
-  {%- else -%}功能入口
-  {%- endif -%}
-{%- endmacro %}
-
-{% macro app_tone(href) -%}
-  {%- if href in ['/admin/analytics', '/ai/qa'] -%}blue
-  {%- elif href in ['/admin/batches', '/reviews', '/admin/settings'] -%}teal
-  {%- elif href in ['/projects', '/projects/new'] -%}purple
-  {%- elif href in ['/admin/users', '/notifications'] -%}amber
-  {%- else -%}gray
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10" width="15" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14v2.5"/></svg>
   {%- endif -%}
 {%- endmacro %}
 
 {% block content %}
-<p class="page-greet">
-  <strong>{{ current_user.real_name }}</strong>，今天是 {{ today }} · {{ current_user.college }} · {{ role_labels[current_user.role] }}
-</p>
-
-<section class="app-bar" aria-label="快捷应用">
-  {% for link in quick_links %}
-  {% if link.href %}
-  <a class="app-tile" href="{{ link.href }}" title="{{ link.desc }}">
-    <span class="app-icon app-icon--{{ app_tone(link.href) }}">{{ app_icon(link.href) }}</span>
-    <span class="app-label">{{ app_label(link.href) }}</span>
-  </a>
-  {% endif %}
-  {% endfor %}
+<section class="home-greet">
+  <h1 class="home-greet-title">您好，{{ current_user.real_name }}</h1>
+  <div class="home-greet-pills">
+    <span class="meta-pill"><span class="meta-pill-dot"></span>{{ current_user.college }}</span>
+    <span class="meta-pill">{{ role_labels[current_user.role] }}</span>
+    <span class="meta-pill">{{ today }}</span>
+  </div>
 </section>
 
-<section class="stat-grid">
+<section class="spotlight-stage">
+  <div>
+    <span class="spotlight-eyebrow">
+      <span class="spotlight-eyebrow-dot"></span>
+      {{ '申报通道开放中' if active_batches else '全周期项目协作平台' }}
+    </span>
+    {% if current_user.role == 'student' %}
+    <h2 class="spotlight-title">把课堂构想转化为立项实践作品</h2>
+    <p class="spotlight-desc">在线完成立项申报、学号组队、AI 格式自查与经费过程管理。</p>
+    <div class="spotlight-actions">
+      <a class="btn-light-pill" href="{{ url_for('projects.new_project') }}">立即发起申报 →</a>
+      <a class="btn-glass-pill" href="{{ url_for('projects.download_template') }}">下载申报书模板 (.docx)</a>
+      <a class="btn-glass-pill" href="{{ url_for('ai.qa_page') }}">AI 政策答疑</a>
+    </div>
+    {% elif current_user.role == 'teacher' %}
+    <h2 class="spotlight-title">在线评阅指导与立项质量把关</h2>
+    <p class="spotlight-desc">集中查阅立项申报书与预算方案，在线评分并推荐优秀项目进入终审。</p>
+    <div class="spotlight-actions">
+      <a class="btn-light-pill" href="{{ url_for('workflow.review_list') }}">进入评审中心 →</a>
+      <a class="btn-glass-pill" href="{{ url_for('projects.project_list') }}">浏览全部项目</a>
+    </div>
+    {% else %}
+    <h2 class="spotlight-title">全校大创项目统筹与经费看板</h2>
+    <p class="spotlight-desc">统筹年度申报批次、在校生名册、立项终审与各学院经费执行率。</p>
+    <div class="spotlight-actions">
+      <a class="btn-light-pill" href="{{ url_for('workflow.analytics') }}">打开数据看板 →</a>
+      <a class="btn-glass-pill" href="{{ url_for('projects.admin_batches') }}">申报批次设置</a>
+      <a class="btn-glass-pill" href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="spotlight-batch-box">
+    {% if active_batches %}
+    {% set b = active_batches[0] %}
+    <span class="spotlight-batch-label">当前主开放批次</span>
+    <div class="spotlight-batch-name">{{ b.name }}</div>
+    <span class="small" style="color:rgba(255,255,255,.72);">申报周期：{{ b.start_date }} ~ {{ b.end_date }}</span>
+    <div class="spotlight-batch-row">
+      <span>单项资助上限</span>
+      <strong>{{ b.max_budget | money }}</strong>
+    </div>
+    {% else %}
+    <span class="spotlight-batch-label">批次状态</span>
+    <div class="spotlight-batch-name">当前暂无开放接收新申报的批次</div>
+    <span class="small" style="color:rgba(255,255,255,.72);">在研立项项目仍可正常登记进度、经费与结题材料</span>
+    {% endif %}
+  </div>
+</section>
+
+<section class="metric-pods" aria-label="关键数据概览">
   {% for item in stats %}
   {% if item.href %}
-  <a class="stat-card stat-card--link" href="{{ item.href }}">
-    <span class="stat-label">{{ item.label }}</span>
-    <strong class="stat-value">{{ item.value }}</strong>
-    <span class="stat-go">›</span>
+  <a class="metric-pod" href="{{ item.href }}">
+    <div class="metric-pod-head">
+      <span class="metric-pod-label">{{ item.label }}</span>
+      <span class="metric-pod-arrow" aria-hidden="true">↗</span>
+    </div>
+    <div>
+      <strong class="metric-pod-value">{{ item.value }}</strong>
+      <span class="metric-pod-hint">{{ item.hint }}</span>
+    </div>
   </a>
   {% else %}
-  <article class="stat-card">
-    <span class="stat-label">{{ item.label }}</span>
-    <strong class="stat-value">{{ item.value }}</strong>
+  <article class="metric-pod">
+    <div class="metric-pod-head">
+      <span class="metric-pod-label">{{ item.label }}</span>
+    </div>
+    <div>
+      <strong class="metric-pod-value">{{ item.value }}</strong>
+      <span class="metric-pod-hint">{{ item.hint }}</span>
+    </div>
   </article>
   {% endif %}
   {% endfor %}
 </section>
 
-<div class="layout-2col">
-  <section class="card">
-    <div class="card-head">
-      <h2 class="card-title">最近项目</h2>
-      <span class="muted small">按更新时间排序</span>
+<div class="bento-home">
+  <section>
+    <div class="section-bar">
+      <h2 class="section-bar-title">
+        {% if current_user.role == 'teacher' %}待评审项目
+        {% elif current_user.role == 'admin' %}待办与近期项目
+        {% else %}近期参与项目{% endif %}
+      </h2>
+      <a class="section-bar-link" href="{{ url_for('workflow.review_list') if current_user.role == 'teacher' else url_for('projects.project_list') }}">查看全部 ›</a>
     </div>
+
     {% if recent_projects %}
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>项目名称</th>
-            <th>负责人</th>
-            <th>状态</th>
-            <th class="num">预算</th>
-            <th>更新时间</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for p in recent_projects %}
-          <tr>
-            <td class="cell-title"><a href="{{ url_for('projects.project_detail', pid=p.id) }}">{{ p.title }}</a></td>
-            <td>{{ p.leader_name }}</td>
-            <td><span class="status status-{{ p.status }}">{{ status_labels.get(p.status, p.status) }}</span></td>
-            <td class="num">{{ p.budget_total | money }}</td>
-            <td class="muted">{{ p.updated_at }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="showcase-list{% if recent_projects|length == 1 %} showcase-list--single{% endif %}">
+      {% for p in recent_projects[:4] %}
+      <a class="showcase-card" href="{{ url_for('projects.project_detail', pid=p.id) }}">
+        <div>
+          <div class="showcase-top">
+            <span class="showcase-cat">{{ p.category or '大创项目' }}</span>
+            <span class="status status-{{ p.status }}">{{ status_labels.get(p.status, p.status) }}</span>
+          </div>
+          <h3 class="showcase-title">{{ p.title }}</h3>
+          {% if recent_projects|length == 1 and p.summary %}
+          <p class="showcase-summary">{{ p.summary }}</p>
+          {% endif %}
+          <p class="muted small" style="margin-top:8px;">负责人：{{ p.leader_name }} · 更新于 {{ p.updated_at[:10] }}</p>
+        </div>
+        <div class="showcase-foot">
+          <span class="showcase-budget">{{ p.budget_total | money }}</span>
+          <span class="showcase-go">查看详情 ›</span>
+        </div>
+      </a>
+      {% endfor %}
     </div>
     {% else %}
-    <div class="empty-state">
-      <p>暂时还没有相关项目记录。</p>
-      <p class="muted small">项目申报功能已在「项目申报」页开放。</p>
+    <div class="card empty-state">
+      <p>当前暂无关联的项目记录。</p>
+      {% if current_user.role == 'student' %}
+      <p class="muted small">点击上方「立即发起申报」即可开启第一个大创项目。</p>
+      {% endif %}
     </div>
     {% endif %}
   </section>
 
-  <aside class="card card--plain">
-    <h2 class="card-title">人工服务窗口</h2>
-    <ul class="contact-list contact-list--stacked">
-      <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
-      <li><span>电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
-      <li><span>邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
-      <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
-    </ul>
-    <p class="muted small">
-      名册更新、密码重置、材料咨询均可通过上述窗口人工办理。
-    </p>
+  <aside class="service-bento">
+    <div>
+      <div class="section-bar">
+        <h2 class="section-bar-title">快捷功能直达</h2>
+      </div>
+      <div class="quick-pills-grid">
+        {% for link in quick_links[:6] %}
+        <a class="quick-pill-card" href="{{ link.href }}" title="{{ link.desc }}">
+          <span class="quick-pill-ico">{{ tool_icon(link.href) }}</span>
+          <span class="quick-pill-text">{{ link.title }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head" style="margin-bottom:8px;">
+        <h3 class="card-title">教务咨询窗口</h3>
+        <span class="tag">线下办理</span>
+      </div>
+      <ul class="contact-list contact-list--stacked">
+        <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
+        <li><span>电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
+        <li><span>邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
+        <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
+      </ul>
+    </section>
   </aside>
 </div>
 {% endblock %}

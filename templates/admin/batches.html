@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 {% block title %}批次管理 · 大学生创新创业项目管理系统{% endblock %}
 
-{% block content %}
-<div class="page-head">
+{% block header_band %}
+<div class="page-hero">
   <div>
     <h1 class="page-title">申报批次管理</h1>
-    <p class="page-sub">批次决定学生可选的项目类型范围与单项目经费上限，同一时间可开放多个批次</p>
+    <p class="page-sub">维护各年度创新创业训练计划的申报起止日期、单项经费上限及开放状态</p>
   </div>
-  <a class="btn btn-ghost" href="{{ url_for('auth.admin_users') }}">用户管理</a>
+  <a class="btn btn-outline" href="{{ url_for('projects.project_list') }}">查看全部项目</a>
 </div>
+{% endblock %}
 
+{% block content %}
 <div class="layout-2col">
   <section class="card">
-    <h2 class="card-title">现有批次</h2>
+    <div class="card-head">
+      <h2 class="card-title">批次列表</h2>
+      <span class="muted small">共 {{ batches|length }} 个批次</span>
+    </div>
     {% if batches %}
     <div class="table-wrap">
       <table class="table">
@@ -21,7 +26,7 @@
             <th>批次名称</th>
             <th>起止时间</th>
             <th class="num">经费上限</th>
-            <th class="num">项目数</th>
+            <th class="num">申报数</th>
             <th>状态</th>
             <th class="num">操作</th>
           </tr>
@@ -53,17 +58,17 @@
       </table>
     </div>
     {% else %}
-    <div class="empty-state"><p>还没有任何批次，请在右侧新建。</p></div>
+    <div class="empty-state"><p>尚未创建申报批次，请在右侧新建。</p></div>
     {% endif %}
   </section>
 
   <section class="card">
-    <h2 class="card-title">新建批次</h2>
+    <h2 class="card-title">新建申报批次</h2>
     <form method="post" action="{{ url_for('projects.admin_batches') }}" class="form">
       <label class="field">
         <span class="field-label">批次名称</span>
         <input class="input" type="text" name="name" maxlength="80"
-               placeholder="例如 2027年大学生创新创业训练计划" required>
+               placeholder="例如：2027年大学生创新创业训练计划" required>
       </label>
       <div class="form-grid">
         <label class="field">
@@ -84,11 +89,8 @@
         <input type="checkbox" name="is_active" value="1" checked>
         <span>创建后立即开放申报</span>
       </label>
-      <button class="btn btn-primary" type="submit">创建批次</button>
+      <button class="btn btn-primary btn-block" type="submit">创建批次</button>
     </form>
-    <p class="muted small">
-      学生申报时只能选择「开放中」的批次；已有项目的批次也可以停用，停用后不再接收新申报。
-    </p>
   </section>
 </div>
 {% endblock %}

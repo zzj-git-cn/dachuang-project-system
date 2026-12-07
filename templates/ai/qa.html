@@ -1,78 +1,71 @@
 {% extends "base.html" %}
 {% block title %}AI 政策答疑 · 大学生创新创业项目管理系统{% endblock %}
 
-{% block content %}
-<div class="page-head">
+{% block header_band %}
+<div class="page-hero">
   <div>
     <h1 class="page-title">AI 政策答疑</h1>
-    <p class="page-sub">
-      覆盖申报流程、材料规范、经费报销等常见问题；答不准时绝不编造，自动转人工
-    </p>
+    <p class="page-sub">覆盖申报材料、流程节点、团队组建与经费报销问题；超出政策范围时自动提供教务人工窗口</p>
   </div>
-  <span class="tag">已收录 {{ faq_count }} 条大创政策问答</span>
+  <span class="tag tag--purple">政策知识库 · {{ faq_count }} 条</span>
 </div>
+{% endblock %}
 
-<div class="layout-2col">
-  <section class="card">
-    <div class="qa-tabs" role="tablist">
-      {% for c in categories %}
-      <button type="button" class="qa-tab{% if loop.first %} is-active{% endif %}"
-              data-category="{{ c.key }}" role="tab">{{ c.title }}</button>
-      {% endfor %}
-    </div>
-
-    <div class="qa-quick" id="qa-quick"></div>
-
-    <form class="qa-input" id="qa-form">
-      <input class="input" id="qa-question" type="text" maxlength="200"
-             placeholder="输入你的问题，例如：项目经费上限是多少？" required autocomplete="off">
-      <button class="btn btn-primary" type="submit" id="qa-submit">提问</button>
-    </form>
-
-    <div class="qa-answer" id="qa-answer" hidden>
-      <div class="qa-answer-head">
-        <span class="qa-answer-title">AI 回答</span>
-        <span class="mode-badge mode-local" id="qa-mode">内置智能引擎</span>
-      </div>
-      <p class="qa-answer-text" id="qa-text"></p>
-      <p class="qa-answer-match muted small" id="qa-match" hidden></p>
-      <p class="qa-notice" id="qa-notice" hidden></p>
-
-      <div class="handoff-card" id="qa-handoff" hidden>
-        <div class="handoff-head">
-          <span class="handoff-icon">!</span>
-          <div>
-            <strong>已为你转接人工咨询</strong>
-            <p class="muted small">AI 不对该问题作推断，请通过以下方式联系教务办老师</p>
-          </div>
-        </div>
-        <ul class="contact-list contact-list--stacked" id="qa-handoff-contact"></ul>
-      </div>
-    </div>
-  </section>
-
+{% block content %}
+<div class="qa-layout">
   <aside class="stack">
     <section class="card">
-      <h2 class="card-title">人工联系方式</h2>
-      <ul class="contact-list contact-list--stacked">
+      <h2 class="card-title">咨询分类</h2>
+      <div class="qa-nav-list" role="tablist">
+        {% for c in categories %}
+        <button type="button" class="qa-tab{% if loop.first %} is-active{% endif %}"
+                data-category="{{ c.key }}" role="tab">{{ c.title }}</button>
+        {% endfor %}
+      </div>
+      <div class="divider"></div>
+      <p class="qa-quick-title">当前分类高频问题</p>
+      <div class="qa-quick" id="qa-quick"></div>
+    </section>
+
+    <section class="card card--plain">
+      <h2 class="card-title">教务人工窗口</h2>
+      <ul class="contact-list contact-list--stacked contact-list--compact">
         <li><span>联系人</span><strong>{{ contact.name or '创新创业学院教务办' }}</strong></li>
         <li><span>电话</span><strong>{{ contact.phone or '—' }}</strong></li>
         <li><span>邮箱</span><strong>{{ contact.email or '—' }}</strong></li>
         <li><span>办公地点</span><strong>{{ contact.office or '—' }}</strong></li>
       </ul>
     </section>
-
-    <section class="card card--plain">
-      <h2 class="card-title">为什么有的问题会被转人工？</h2>
-      <ul class="tip-list">
-        <li>涉及个人账号、密码、成绩等需要核验身份的问题，AI 一律不作推断。</li>
-        <li>大模型被要求只依据大创申报规则作答，不确定时必须标注并拒答。</li>
-        <li>内置知识库对无关问题（如"今天食堂吃什么"）置信度不足，会明确拒答而不是硬编。</li>
-      </ul>
-      <div class="divider"></div>
-      <p class="muted small">当前模式：{{ mode_title }}</p>
-    </section>
   </aside>
+
+  <section class="card chat-panel">
+    <div class="chat-head">
+      <div class="chat-head-left">
+        <span class="chat-head-title">政策问答对话</span>
+        <span class="mode-badge mode-local" id="qa-mode">内置智能引擎</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline" id="qa-clear">清空记录</button>
+    </div>
+
+    <div class="chat-stream" id="chat-stream" aria-live="polite">
+      <div class="chat-msg chat-msg--bot">
+        <div class="chat-meta"><span>大创政策助手</span></div>
+        <div class="chat-bubble">您好！您可以点击下方热门问题快速了解，或直接在输入框提问。
+          <div class="chat-starters">
+            <button type="button" class="chat-starter-btn" data-starter="项目申报的完整流程是什么？">申报完整流程</button>
+            <button type="button" class="chat-starter-btn" data-starter="团队成员最多几人，怎么邀请？">团队人数与邀请</button>
+            <button type="button" class="chat-starter-btn" data-starter="经费预算表怎么填？">经费预算填报</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <form class="chat-compose" id="qa-form">
+      <input class="input" id="qa-question" type="text" maxlength="200"
+             placeholder="请输入您的问题，按回车发送…" required autocomplete="off">
+      <button class="btn btn-primary" type="submit" id="qa-submit">发送</button>
+    </form>
+  </section>
 </div>
 {% endblock %}
 
@@ -85,8 +78,9 @@
   var quickBox = $('qa-quick');
   var form = $('qa-form');
   var input = $('qa-question');
-  var answerBox = $('qa-answer');
+  var stream = $('chat-stream');
   var submitBtn = $('qa-submit');
+  var clearBtn = $('qa-clear');
   var activeCategory = tabs.length ? tabs[0].dataset.category : '';
 
   function esc(value) {
@@ -94,15 +88,73 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  function scrollBottom() { stream.scrollTop = stream.scrollHeight; }
+
+  function bindStarters() {
+    stream.querySelectorAll('[data-starter]').forEach(function (btn) {
+      btn.addEventListener('click', function () { ask(btn.dataset.starter); });
+    });
+  }
+
+  function appendUser(text) {
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-msg chat-msg--user';
+    wrap.innerHTML = '<div class="chat-meta"><span>我</span></div>'
+      + '<div class="chat-bubble">' + esc(text) + '</div>';
+    stream.appendChild(wrap);
+    scrollBottom();
+  }
+
+  function appendBot(data) {
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-msg chat-msg--bot';
+
+    var modeBadge = $('qa-mode');
+    modeBadge.textContent = data.mode_label || '内置智能引擎';
+    modeBadge.className = 'mode-badge mode-' + (data.mode || 'local');
+
+    var meta = '<div class="chat-meta"><span>大创政策助手</span>'
+      + '<span class="mode-badge mode-' + esc(data.mode || 'local') + '">'
+      + esc(data.mode_label || '内置智能引擎') + '</span></div>';
+
+    var inner = '<div class="chat-bubble">' + esc(data.answer || data.error || '暂时无法回答，请稍后重试。');
+    if (data.matched) {
+      inner += '<div class="chat-match">参考条目：' + esc(data.matched) + '</div>';
+    }
+    if (data.fallback_notice) {
+      inner += '<div class="chat-notice">' + esc(data.fallback_notice) + '</div>';
+    }
+    if (data.handoff) {
+      var c = data.contact || {};
+      inner += '<div class="handoff-card">'
+        + '<div class="handoff-head"><span class="handoff-icon">!</span><div>'
+        + '<strong>已转接人工咨询</strong>'
+        + '<span class="muted small">该问题需教务办老师核实确认，请通过以下方式联系</span>'
+        + '</div></div>'
+        + '<ul class="contact-list contact-list--stacked">'
+        + '<li><span>联系人</span><strong>' + esc(c.name || '—') + '</strong></li>'
+        + '<li><span>电话</span><strong>' + esc(c.phone || '—') + '</strong></li>'
+        + '<li><span>邮箱</span><strong>' + esc(c.email || '—') + '</strong></li>'
+        + '<li><span>办公地点</span><strong>' + esc(c.office || '—') + '</strong></li>'
+        + '</ul></div>';
+    }
+    inner += '</div>';
+
+    wrap.innerHTML = meta + inner;
+    stream.appendChild(wrap);
+    scrollBottom();
+  }
+
   function renderQuick() {
     quickBox.innerHTML = '';
-    (QUICK[activeCategory] || []).forEach(function (text) {
+    (QUICK[activeCategory] || []).forEach(function (text, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chip';
+      btn.className = 'qa-quick-btn';
+      btn.style.animationDelay = (idx * 45) + 'ms';
       btn.textContent = text;
       btn.addEventListener('click', function () {
-        input.value = text;
+        input.value = '';
         ask(text);
       });
       quickBox.appendChild(btn);
@@ -118,64 +170,34 @@
     });
   });
 
-  function renderContact(node, contact) {
-    node.innerHTML = '';
-    [['联系人', contact.name], ['电话', contact.phone], ['邮箱', contact.email], ['办公地点', contact.office]]
-      .forEach(function (pair) {
-        var li = document.createElement('li');
-        li.innerHTML = '<span>' + esc(pair[0]) + '</span><strong>' + esc(pair[1] || '—') + '</strong>';
-        node.appendChild(li);
-      });
-  }
-
   function ask(question) {
+    appendUser(question);
     submitBtn.disabled = true;
-    submitBtn.textContent = '思考中…';
+    submitBtn.textContent = '回复中…';
+
+    var pending = document.createElement('div');
+    pending.className = 'chat-msg chat-msg--bot';
+    pending.innerHTML = '<div class="chat-meta"><span>大创政策助手</span></div><div class="chat-bubble muted">正在检索政策条款…</div>';
+    stream.appendChild(pending);
+    scrollBottom();
+
     fetch('{{ url_for("ai.api_qa") }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ question: question, category: activeCategory })
     }).then(function (r) { return r.json(); })
       .then(function (data) {
-        answerBox.hidden = false;
-        var modeBadge = $('qa-mode');
-        modeBadge.textContent = data.mode_label || '内置智能引擎';
-        modeBadge.className = 'mode-badge mode-' + (data.mode || 'local');
-
-        $('qa-text').textContent = data.answer || data.error || '暂时无法回答，请稍后重试。';
-
-        var matchNode = $('qa-match');
-        if (data.matched) {
-          matchNode.hidden = false;
-          matchNode.textContent = '命中知识库条目：' + data.matched;
-        } else {
-          matchNode.hidden = true;
-        }
-
-        var notice = $('qa-notice');
-        if (data.fallback_notice) {
-          notice.hidden = false;
-          notice.textContent = data.fallback_notice;
-        } else {
-          notice.hidden = true;
-        }
-
-        var handoff = $('qa-handoff');
-        if (data.handoff) {
-          handoff.hidden = false;
-          renderContact($('qa-handoff-contact'), data.contact || {});
-        } else {
-          handoff.hidden = true;
-        }
-        answerBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        pending.remove();
+        appendBot(data);
       })
       .catch(function () {
-        answerBox.hidden = false;
-        $('qa-text').textContent = '服务暂时不可用，请稍后重试。';
+        pending.remove();
+        appendBot({ answer: '服务暂时不可用，请稍后重试。', mode: 'local', mode_label: '内置智能引擎' });
       })
       .finally(function () {
         submitBtn.disabled = false;
-        submitBtn.textContent = '提问';
+        submitBtn.textContent = '发送';
+        input.focus();
       });
   }
 
@@ -183,10 +205,24 @@
     event.preventDefault();
     var question = input.value.trim();
     if (!question) { return; }
+    input.value = '';
     ask(question);
   });
 
+  clearBtn.addEventListener('click', function () {
+    stream.innerHTML = '<div class="chat-msg chat-msg--bot">'
+      + '<div class="chat-meta"><span>大创政策助手</span></div>'
+      + '<div class="chat-bubble">对话已清空，请问您还有什么关于大创项目的问题？'
+      + '<div class="chat-starters">'
+      + '<button type="button" class="chat-starter-btn" data-starter="项目申报的完整流程是什么？">申报完整流程</button>'
+      + '<button type="button" class="chat-starter-btn" data-starter="团队成员最多几人，怎么邀请？">团队人数与邀请</button>'
+      + '<button type="button" class="chat-starter-btn" data-starter="经费预算表怎么填？">经费预算填报</button>'
+      + '</div></div></div>';
+    bindStarters();
+  });
+
   renderQuick();
+  bindStarters();
 })();
 </script>
 {% endblock %}

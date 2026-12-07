@@ -546,26 +546,40 @@ def final_review(pid: int):
 # ---------------------------------------------------------- 数据看板与导出 --
 
 
-def _column_chart(items: list[dict], width: int = 520, height: int = 240) -> dict:
-    """极简柱状图几何计算（不依赖任何图表库）。"""
-    pad_top, pad_bottom, pad_x = 26, 46, 34
-    peak = max([item["value"] for item in items] + [1])
+def _column_chart(items: list[dict], width: int = 520, height: int = 236) -> dict:
+    """柱状图几何计算，含自适应刻度与水平参考线（零外部依赖）。"""
+    pad_top, pad_bottom, pad_left, pad_right = 24, 42, 36, 20
+    raw_peak = max([item["value"] for item in items] + [1])
+    if raw_peak <= 2:
+        ticks, step = 2, 1
+    elif raw_peak <= 3:
+        ticks, step = 3, 1
+    else:
+        ticks = 4
+        step = max(1, (raw_peak + ticks - 1) // ticks)
+    peak = step * ticks
     plot_h = height - pad_top - pad_bottom
-    slot = (width - pad_x * 2) / max(1, len(items))
-    bar_w = min(58.0, slot * 0.52)
+    slot = (width - pad_left - pad_right) / max(1, len(items))
+    bar_w = min(50.0, slot * 0.42)
+
+    grid_lines = []
+    for i in range(ticks + 1):
+        val = i * step
+        y = round(pad_top + plot_h - plot_h * val / peak, 1)
+        grid_lines.append({"y": y, "label": str(val), "is_zero": i == 0})
 
     for index, item in enumerate(items):
         bar_h = plot_h * item["value"] / peak
-        cx = pad_x + slot * index + slot / 2
+        cx = pad_left + slot * index + slot / 2
         item.update(
             {
                 "x": round(cx - bar_w / 2, 1),
                 "y": round(pad_top + plot_h - bar_h, 1),
                 "w": round(bar_w, 1),
-                "h": round(max(bar_h, 1.5), 1),
+                "h": round(max(bar_h, 2.0), 1),
                 "cx": round(cx, 1),
-                "label_y": height - pad_bottom + 20,
-                "value_y": round(pad_top + plot_h - bar_h - 9, 1),
+                "label_y": height - pad_bottom + 22,
+                "value_y": round(pad_top + plot_h - bar_h - 8, 1),
             }
         )
 
@@ -573,30 +587,35 @@ def _column_chart(items: list[dict], width: int = 520, height: int = 240) -> dic
         "width": width,
         "height": height,
         "baseline": pad_top + plot_h,
-        "left": pad_x,
-        "right": width - pad_x,
+        "left": pad_left,
+        "right": width - pad_right,
+        "grid_lines": grid_lines,
         "items": items,
     }
 
 
-def _bar_rows(items: list[dict], width: int = 520, row_h: int = 24, gap: int = 10) -> dict:
-    """横向条形图几何计算。"""
-    label_w, value_w = 116, 54
-    peak = max([item["value"] for item in items] + [1])
+def _bar_rows(items: list[dict], width: int = 520, row_h: int = 20, gap: int = 16) -> dict:
+    """横向占比条形图：按占总量真实比例绘制长度，避免误导为 100%。"""
+    label_w, value_w = 104, 78
+    total_sum = sum(item["value"] for item in items) or 1
     usable = width - label_w - value_w
+    tones = ("#6B2190", "#2563EB", "#1E714C", "#D98A1C", "#475569")
 
     for index, item in enumerate(items):
+        pct = round(item["value"] / total_sum * 100)
         item.update(
             {
-                "y": index * (row_h + gap),
-                "w": round(max(usable * item["value"] / peak, 2.0), 1),
+                "y": index * (row_h + gap) + 12,
+                "w": round(max(usable * item["value"] / total_sum, 4.0), 1),
                 "row_h": row_h,
+                "pct": pct,
+                "fill": tones[index % len(tones)],
             }
         )
 
     return {
         "width": width,
-        "height": len(items) * (row_h + gap),
+        "height": max(len(items) * (row_h + gap) + 24, 120),
         "label_w": label_w,
         "usable": usable,
         "items": items,

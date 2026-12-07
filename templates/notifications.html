@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}通知中心 · 大学生创新创业项目管理系统{% endblock %}
 
-{% block content %}
-<div class="page-head">
+{% block header_band %}
+<div class="page-hero">
   <div>
     <h1 class="page-title">通知中心</h1>
     <p class="page-sub">
-      共 {{ messages|length }} 条站内消息{% if unread %}，其中 <strong>{{ unread }}</strong> 条未读{% endif %}
-      {% if invitations %}，{{ invitations|length }} 条组队邀请待处理{% endif %}
+      共 {{ messages|length }} 条站内通知{% if unread %}，其中 <strong>{{ unread }}</strong> 条未读{% endif %}
+      {% if invitations %}，另有 {{ invitations|length }} 条组队邀请待处理{% endif %}
     </p>
   </div>
   {% if unread %}
@@ -16,12 +16,14 @@
   </form>
   {% endif %}
 </div>
+{% endblock %}
 
+{% block content %}
 {% if invitations %}
 <section class="section">
   <div class="section-head">
     <h2 class="section-title">待处理的组队邀请</h2>
-    <span class="muted small">同意后即成为该项目正式成员</span>
+    <span class="muted small">同意后即成为该项目团队成员</span>
   </div>
   <div class="invite-grid">
     {% for inv in invitations %}
@@ -31,7 +33,7 @@
         <span class="status status-pending_review">待确认</span>
       </div>
       <p class="invite-meta">
-        {{ inv.leader_name }} 邀请你加入 · {{ inv.category }} · {{ inv.batch_name }}
+        {{ inv.leader_name }} 邀请加入 · {{ inv.category }} · {{ inv.batch_name }}
       </p>
       <div class="invite-actions">
         <form method="post" action="{{ url_for('projects.respond_invitation', mid=inv.id) }}">
@@ -40,7 +42,7 @@
         </form>
         <form method="post" action="{{ url_for('projects.respond_invitation', mid=inv.id) }}">
           <input type="hidden" name="action" value="reject">
-          <button class="btn btn-sm btn-ghost" type="submit">拒绝邀请</button>
+          <button class="btn btn-sm btn-outline" type="submit">拒绝邀请</button>
         </form>
       </div>
     </article>
@@ -72,7 +74,7 @@
   {% else %}
   <div class="card empty-state">
     <p>暂无站内消息。</p>
-    <p class="muted small">项目评审、组队邀请等动态会在这里通知你。</p>
+    <p class="muted small">项目评审、立项通知与组队邀请等动态将第一时间送达此处。</p>
   </div>
   {% endif %}
 </section>

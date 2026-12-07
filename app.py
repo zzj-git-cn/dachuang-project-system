@@ -120,13 +120,14 @@ def create_app(db_path: str | None = None) -> Flask:
             session.clear()
             return redirect(url_for("auth.login"))
 
-        stats, recent_projects = _dashboard_data(app.config["DB_PATH"], user)
+        stats, recent_projects, active_batches = _dashboard_data(app.config["DB_PATH"], user)
         quick_links = _quick_links(user["role"])
 
         return render_template(
             "dashboard.html",
             stats=stats,
             recent_projects=recent_projects,
+            active_batches=active_batches,
             quick_links=quick_links,
             today=datetime.now().strftime("%Y年%m月%d日"),
         )
@@ -175,10 +176,22 @@ def create_app(db_path: str | None = None) -> Flask:
 # --------------------------------------------------------------- 首页数据 --
 
 
-def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
-    """按角色装配统计卡片与最近项目。"""
+def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict], list[dict]]:
+    """按角色装配统计卡片、最近项目与开放批次。"""
     conn = get_connection(db_path)
     try:
+        active_batches = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT id, name, start_date, end_date, max_budget
+                FROM batches
+                WHERE is_active = 1
+                ORDER BY start_date DESC, id DESC
+                LIMIT 4
+                """
+            ).fetchall()
+        ]
         if user["role"] == "student":
             mine = conn.execute(
                 "SELECT COUNT(*) FROM projects WHERE leader_id = ?", (user["id"],)
@@ -196,27 +209,27 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
                 (user["id"],),
             ).fetchone()[0]
             approved = conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status = 'approved'",
+                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status IN ('approved', 'in_progress', 'final_submitted', 'completed')",
                 (user["id"],),
             ).fetchone()[0]
 
             stats = [
-                {"label": "我负责的项目", "value": mine, "hint": "由本人提交立项申请", "tone": "blue",
+                {"label": "我负责的项目", "value": mine, "hint": "本人担任负责人", "tone": "purple",
                  "href": "/projects"},
-                {"label": "参与的项目", "value": joined, "hint": "含作为团队成员加入", "tone": "teal",
+                {"label": "参与的项目", "value": joined, "hint": "含团队成员身份", "tone": "blue",
                  "href": "/projects"},
-                {"label": "待评审", "value": pending, "hint": "等待指导教师评审", "tone": "amber",
+                {"label": "待评审", "value": pending, "hint": "等待导师审核意见", "tone": "amber",
                  "href": "/projects?status=pending_review"},
-                {"label": "已立项", "value": approved, "hint": "可开始记录进度与经费", "tone": "green",
+                {"label": "已立项", "value": approved, "hint": "进入实施或已结题", "tone": "green",
                  "href": "/projects?status=approved"},
             ]
             recent = conn.execute(
                 """
-                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                SELECT p.id, p.title, p.category, p.summary, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
                 FROM projects p JOIN users u ON u.id = p.leader_id
                 WHERE p.leader_id = ?
                    OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ? OR student_id = ?)
-                ORDER BY p.updated_at DESC LIMIT 5
+                ORDER BY p.updated_at DESC LIMIT 6
                 """,
                 (user["id"], user["id"], user["student_id"]),
             ).fetchall()
@@ -237,50 +250,57 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict]]:
             ).fetchone()[0]
 
             stats = [
-                {"label": "待评审项目", "value": pending, "hint": "全批次待处理申报", "tone": "amber",
+                {"label": "待评审项目", "value": pending, "hint": "等待给出评审结论", "tone": "amber",
                  "href": "/reviews"},
-                {"label": "我已评审", "value": reviewed, "hint": "累计提交评审意见", "tone": "blue",
+                {"label": "我已评审", "value": reviewed, "hint": "累计提交评审记录", "tone": "purple",
                  "href": "/reviews"},
-                {"label": "平均评分", "value": average, "hint": "本人评审平均分", "tone": "teal",
+                {"label": "平均评分", "value": average, "hint": "本人评审均分", "tone": "blue",
                  "href": "/reviews"},
-                {"label": "在册学生", "value": students, "hint": "已开通账号的学生", "tone": "green"},
+                {"label": "已注册学生", "value": students, "hint": "平台活跃学生账号", "tone": "green"},
             ]
             recent = conn.execute(
                 """
-                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                SELECT p.id, p.title, p.category, p.summary, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
                 FROM projects p JOIN users u ON u.id = p.leader_id
                 WHERE p.status = 'pending_review'
-                ORDER BY p.created_at DESC LIMIT 5
+                ORDER BY p.created_at DESC LIMIT 6
                 """
             ).fetchall()
 
         else:  # admin
-            users_total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            pending_approval = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE status = 'pending_approval'"
+            ).fetchone()[0]
+            final_submitted = conn.execute(
+                "SELECT COUNT(*) FROM projects WHERE status = 'final_submitted'"
+            ).fetchone()[0]
             projects_total = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
             roster_total = conn.execute("SELECT COUNT(*) FROM student_roster").fetchone()[0]
-            pending = conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE status = 'pending_review'"
-            ).fetchone()[0]
 
             stats = [
-                {"label": "系统用户", "value": users_total, "hint": "学生 / 教师 / 管理员", "tone": "blue",
-                 "href": "/admin/users"},
-                {"label": "项目总数", "value": projects_total, "hint": "全部批次累计", "tone": "teal",
+                {"label": "待立项审批", "value": pending_approval, "hint": "导师已推荐，待终审", "tone": "purple",
+                 "href": "/projects?status=pending_approval"},
+                {"label": "结题待验收", "value": final_submitted, "hint": "已提交结题材料", "tone": "amber",
+                 "href": "/projects?status=final_submitted"},
+                {"label": "项目总数", "value": projects_total, "hint": "全部批次累计申报", "tone": "blue",
                  "href": "/admin/analytics"},
-                {"label": "在册学生", "value": roster_total, "hint": "可用于注册核验", "tone": "green",
+                {"label": "在册学生", "value": roster_total, "hint": "可用于注册实名核验", "tone": "green",
                  "href": "/admin/roster"},
-                {"label": "待评审", "value": pending, "hint": "等待指导教师处理", "tone": "amber",
-                 "href": "/projects?status=pending_review"},
             ]
             recent = conn.execute(
                 """
-                SELECT p.id, p.title, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
+                SELECT p.id, p.title, p.category, p.summary, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
                 FROM projects p JOIN users u ON u.id = p.leader_id
-                ORDER BY p.updated_at DESC LIMIT 5
+                ORDER BY CASE p.status
+                    WHEN 'pending_approval' THEN 0
+                    WHEN 'final_submitted' THEN 1
+                    ELSE 2 END,
+                    p.updated_at DESC
+                LIMIT 6
                 """
             ).fetchall()
 
-        return stats, [dict(row) for row in recent]
+        return stats, [dict(row) for row in recent], active_batches
     finally:
         conn.close()
 
@@ -316,7 +336,20 @@ def _quick_links(role: str) -> list[dict]:
         {"title": "我的项目", "desc": "查看进度、团队与附件", "href": "/projects", "tone": "green"},
         {"title": "通知中心", "desc": "组队邀请与站内消息", "href": "/notifications", "tone": "amber"},
         ai_help,
+        {"title": "申报书模板", "desc": "下载标准立项申报书 Word 模板", "href": "/projects/template/download", "tone": "teal"},
     ] + common
+
+
+if os.environ.get("VERCEL"):
+    _vercel_db = "/tmp/dachuang.db"
+    _vercel_uploads = "/tmp/uploads"
+    _seed_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "dachuang.db")
+    if os.path.exists(_seed_db) and not os.path.exists(_vercel_db):
+        import shutil
+        shutil.copyfile(_seed_db, _vercel_db)
+    os.makedirs(_vercel_uploads, exist_ok=True)
+    app = create_app(_vercel_db)
+    app.config["UPLOAD_DIR"] = _vercel_uploads
 
 
 if __name__ == "__main__":
