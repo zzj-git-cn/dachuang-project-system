@@ -340,17 +340,5 @@ def _quick_links(role: str) -> list[dict]:
     ] + common
 
 
-if os.environ.get("VERCEL"):
-    _vercel_db = "/tmp/dachuang.db"
-    _vercel_uploads = "/tmp/uploads"
-    _seed_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "dachuang.db")
-    if os.path.exists(_seed_db) and not os.path.exists(_vercel_db):
-        import shutil
-        shutil.copyfile(_seed_db, _vercel_db)
-    os.makedirs(_vercel_uploads, exist_ok=True)
-    app = create_app(_vercel_db)
-    app.config["UPLOAD_DIR"] = _vercel_uploads
-
-
 if __name__ == "__main__":
     create_app().run(host="127.0.0.1", port=5000, debug=True)
