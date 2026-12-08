@@ -33,7 +33,7 @@
   /* 文本色阶 */
   --text: #14171F;
   --text-2: #3F4654;
-  --muted: #687082;
+  --muted: #565E70;
   --muted-2: #949CAE;
 
   /* 语义状态色 */
@@ -1942,7 +1942,7 @@ a.metric-pod:hover .metric-pod-arrow {
 .chart-bar { transition: opacity .18s ease; }
 .chart-bar:hover { opacity: .84; }
 .chart-bar-1 { fill: var(--primary); }
-.chart-bar-2 { fill: #2563EB; }
+.chart-bar-2 { fill: #8E5BC8; }
 .chart-bar-3 { fill: #157347; }
 .chart-track { fill: #EEF0F6; }
 

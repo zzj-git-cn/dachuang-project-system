@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 from datetime import datetime
 
@@ -18,7 +19,19 @@ from db import get_connection, init_db
 from projects import PROJECT_STATUS_LABELS, projects_bp
 from workflow import workflow_bp
 
-DEFAULT_SECRET_KEY = "dachuang-dev-secret-key-2026"
+def _resolve_secret_key() -> str:
+    """解析 Flask 会话签名密钥。
+
+    优先读取环境变量 DACHUANG_SECRET_KEY；未配置时使用进程级随机密钥，
+    仅适合本地零配置演示。多实例部署（如 Vercel）必须显式配置该环境变量，
+    否则每次冷启动密钥都会变，已登录会话会被强制下线。
+    """
+    env_key = os.environ.get("DACHUANG_SECRET_KEY")
+    if env_key:
+        return env_key
+    return secrets.token_hex(32)
+
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
 
 
@@ -28,7 +41,7 @@ def _now_text() -> str:
 
 def create_app(db_path: str | None = None) -> Flask:
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.environ.get("DACHUANG_SECRET_KEY", DEFAULT_SECRET_KEY)
+    app.config["SECRET_KEY"] = _resolve_secret_key()
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["DB_PATH"] = init_db(db_path)
     app.config["UPLOAD_DIR"] = os.path.join(app.root_path, "uploads")
@@ -341,4 +354,6 @@ def _quick_links(role: str) -> list[dict]:
 
 
 if __name__ == "__main__":
-    create_app().run(host="127.0.0.1", port=5000, debug=True)
+    # 调试器默认关闭；需要调试时显式设置 DACHUANG_DEBUG=1
+    debug_mode = os.environ.get("DACHUANG_DEBUG", "0") == "1"
+    create_app().run(host="127.0.0.1", port=5000, debug=debug_mode)
