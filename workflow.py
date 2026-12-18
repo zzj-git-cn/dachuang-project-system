@@ -1,4 +1,4 @@
-"""流程域：导师评审 → 管理员立项 → 中期执行 → 结题验收，以及离线数据看板。
+"""流程域：导师评审 → 管理员立项 → 中期执行 → 结题验收，以及全校数据看板。
 
 状态机：
     pending_review --review(recommend)--> pending_approval --approve--> approved
@@ -32,6 +32,7 @@ from auth import login_required, role_required
 from db import get_connection
 from projects import (
     PROJECT_STATUS_LABELS,
+    STATUS_COLORS,
     _audit,
     _current_user,
     _db,
@@ -595,21 +596,21 @@ def _column_chart(items: list[dict], width: int = 520, height: int = 236) -> dic
 
 
 def _bar_rows(items: list[dict], width: int = 520, row_h: int = 20, gap: int = 16) -> dict:
-    """横向占比条形图：按占总量真实比例绘制长度，避免误导为 100%。"""
+    """横向占比条形图：按状态语义固定取色，按占总量真实比例绘制长度。"""
     label_w, value_w = 104, 78
     total_sum = sum(item["value"] for item in items) or 1
     usable = width - label_w - value_w
-    tones = ("#6B2190", "#2563EB", "#1E714C", "#D98A1C", "#475569")
 
     for index, item in enumerate(items):
         pct = round(item["value"] / total_sum * 100)
+        fill = item.get("fill") or STATUS_COLORS.get(item.get("status", ""), "#6B2190")
         item.update(
             {
                 "y": index * (row_h + gap) + 12,
                 "w": round(max(usable * item["value"] / total_sum, 4.0), 1),
                 "row_h": row_h,
                 "pct": pct,
-                "fill": tones[index % len(tones)],
+                "fill": fill,
             }
         )
 
@@ -620,6 +621,89 @@ def _bar_rows(items: list[dict], width: int = 520, row_h: int = 20, gap: int = 1
         "usable": usable,
         "items": items,
     }
+
+
+def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[list[dict], list[dict]]:
+    """构造五阶段主流程管道轨道与异常分支，各节点状态色严格对齐列表胶囊。"""
+    denom = total or 1
+    active_exec = (
+        status_counts.get("approved", 0)
+        + status_counts.get("in_progress", 0)
+        + status_counts.get("final_submitted", 0)
+    )
+    stages = [
+        {
+            "key": "draft",
+            "label": "申报草稿",
+            "count": status_counts.get("draft", 0),
+            "pct": round(status_counts.get("draft", 0) / denom * 100),
+            "status": "draft",
+            "fill": STATUS_COLORS["draft"],
+            "href": "/projects?status=draft",
+            "detail": "暂存待完善",
+        },
+        {
+            "key": "pending_review",
+            "label": "导师评审",
+            "count": status_counts.get("pending_review", 0),
+            "pct": round(status_counts.get("pending_review", 0) / denom * 100),
+            "status": "pending_review",
+            "fill": STATUS_COLORS["pending_review"],
+            "href": "/projects?status=pending_review",
+            "detail": "待指导教师评阅",
+        },
+        {
+            "key": "pending_approval",
+            "label": "学院终审",
+            "count": status_counts.get("pending_approval", 0),
+            "pct": round(status_counts.get("pending_approval", 0) / denom * 100),
+            "status": "pending_approval",
+            "fill": STATUS_COLORS["pending_approval"],
+            "href": "/projects?status=pending_approval",
+            "detail": "待核定立项经费",
+        },
+        {
+            "key": "approved",
+            "label": "中期执行",
+            "count": active_exec,
+            "pct": round(active_exec / denom * 100),
+            "status": "approved",
+            "fill": STATUS_COLORS["approved"],
+            "href": "/projects?status=approved",
+            "detail": f"已立项 {status_counts.get('approved', 0)} · 待验收 {status_counts.get('final_submitted', 0)}",
+        },
+        {
+            "key": "completed",
+            "label": "结题归档",
+            "count": status_counts.get("completed", 0),
+            "pct": round(status_counts.get("completed", 0) / denom * 100),
+            "status": "completed",
+            "fill": STATUS_COLORS["completed"],
+            "href": "/projects?status=completed",
+            "detail": "验收通过已锁定",
+        },
+    ]
+    exceptions = [
+        {
+            "key": "returned",
+            "label": PROJECT_STATUS_LABELS["returned"],
+            "count": status_counts.get("returned", 0),
+            "pct": round(status_counts.get("returned", 0) / denom * 100),
+            "status": "returned",
+            "fill": STATUS_COLORS["returned"],
+            "href": "/projects?status=returned",
+        },
+        {
+            "key": "rejected",
+            "label": PROJECT_STATUS_LABELS["rejected"],
+            "count": status_counts.get("rejected", 0),
+            "pct": round(status_counts.get("rejected", 0) / denom * 100),
+            "status": "rejected",
+            "fill": STATUS_COLORS["rejected"],
+            "href": "/projects?status=rejected",
+        },
+    ]
+    return stages, exceptions
 
 
 @workflow_bp.route("/admin/analytics")
@@ -683,14 +767,39 @@ def analytics():
         {"label": row["category"], "value": row["c"], "tone": tone}
         for row, tone in zip(category_rows, ("#1d63d6", "#0d8b8b", "#b7791f"))
     ]
+    status_order = (
+        "draft",
+        "pending_review",
+        "returned",
+        "pending_approval",
+        "rejected",
+        "approved",
+        "in_progress",
+        "final_submitted",
+        "completed",
+    )
+    status_counts = {row["status"]: row["c"] for row in status_rows}
     status_items = [
         {
-            "label": PROJECT_STATUS_LABELS.get(row["status"], row["status"]),
-            "value": row["c"],
-            "tone": "#1d63d6",
+            "status": st,
+            "label": PROJECT_STATUS_LABELS.get(st, st),
+            "value": status_counts[st],
+            "fill": STATUS_COLORS.get(st, "#6B2190"),
         }
-        for row in status_rows
+        for st in status_order
+        if st in status_counts
     ]
+    for row in status_rows:
+        if row["status"] not in status_order:
+            status_items.append(
+                {
+                    "status": row["status"],
+                    "label": PROJECT_STATUS_LABELS.get(row["status"], row["status"]),
+                    "value": row["c"],
+                    "fill": STATUS_COLORS.get(row["status"], "#6B2190"),
+                }
+            )
+    status_pipeline, status_exceptions = _build_status_pipeline(status_counts, total)
 
     colleges = []
     for row in college_rows:
@@ -724,7 +833,10 @@ def analytics():
         kpi=kpi,
         category_chart=_column_chart(category_items),
         status_chart=_bar_rows(status_items),
+        status_pipeline=status_pipeline,
+        status_exceptions=status_exceptions,
         colleges=colleges,
+        generated_at=_now(),
     )
 
 

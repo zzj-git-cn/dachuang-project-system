@@ -60,6 +60,29 @@ PROJECT_STATUS_LABELS = {
     "completed": "已结题",
 }
 
+# 全站唯一状态语义色表（与 static/css/style.css .status-* 胶囊严格一一对应）
+STATUS_COLORS = {
+    "draft": "#4B5563",
+    "pending_review": "#9A5B0F",
+    "pending_approval": "#6B2190",
+    "approved": "#157347",
+    "in_progress": "#1B5CE6",
+    "final_submitted": "#3730A3",
+    "completed": "#334155",
+    "returned": "#B54724",
+    "rejected": "#B82E26",
+}
+
+PROJECT_LIST_PAGE_SIZE = 10
+PROJECT_SORT_OPTIONS = (
+    ("updated_desc", "最近更新优先", "p.updated_at DESC, p.id DESC"),
+    ("updated_asc", "最早更新优先", "p.updated_at ASC, p.id ASC"),
+    ("budget_desc", "申请经费从高到低", "p.budget_total DESC, p.id DESC"),
+    ("budget_asc", "申请经费从低到高", "p.budget_total ASC, p.id ASC"),
+    ("created_desc", "最新申报优先", "p.created_at DESC, p.id DESC"),
+)
+PROJECT_SORT_SQL = {key: clause for key, _, clause in PROJECT_SORT_OPTIONS}
+
 STEP_LABELS = ("申报提交", "导师评审", "立项审批", "中期实施", "结题归档")
 STATUS_TO_STEP = {
     "draft": 0,
@@ -302,44 +325,52 @@ def _read_form() -> dict:
     }
 
 
-def _validate_project(form: dict, action: str, batches: list[dict]) -> tuple[list[str], float | None, dict | None]:
+def _validate_project(
+    form: dict, action: str, batches: list[dict]
+) -> tuple[list[str], dict[str, str], float | None, dict | None]:
     errors: list[str] = []
+    field_errors: dict[str, str] = {}
+
+    def record(field: str, msg: str) -> None:
+        errors.append(msg)
+        field_errors.setdefault(field, msg)
 
     batch = next((b for b in batches if str(b["id"]) == form["batch_id"]), None)
     if batch is None:
-        errors.append("请选择有效的申报批次")
+        record("batch_id", "请选择有效的申报批次")
     elif action == "submit" and not batch["is_active"]:
-        errors.append("该批次已停止接收申报，请选择其他开放批次")
+        record("batch_id", "该批次已停止接收申报，请选择其他开放批次")
 
     if not form["title"]:
-        errors.append("项目名称不能为空")
+        record("title", "项目名称不能为空")
     elif len(form["title"]) > 120:
-        errors.append("项目名称不超过 120 个字符")
+        record("title", "项目名称不超过 120 个字符")
 
     if form["category"] not in PROJECT_CATEGORIES:
-        errors.append("请选择正确的项目类型")
+        record("category", "请选择正确的项目类型")
 
     budget: float | None
     try:
         budget = round(float(form["budget_total"] or 0), 2)
     except (TypeError, ValueError):
         budget = None
-        errors.append("申请经费必须是数字")
+        record("budget_total", "申请经费必须是数字")
 
     if action == "submit":
         if len(form["summary"]) < MIN_SUMMARY_LENGTH:
-            errors.append(f"项目简介不少于 {MIN_SUMMARY_LENGTH} 字（当前 {len(form['summary'])} 字）")
+            record("summary", f"项目简介不少于 {MIN_SUMMARY_LENGTH} 字（当前 {len(form['summary'])} 字）")
         if budget is not None:
             if budget <= 0:
-                errors.append("申请经费必须大于 0")
+                record("budget_total", "申请经费必须大于 0")
             elif batch is not None and budget > float(batch["max_budget"]):
-                errors.append(
-                    f"申请经费不得超过该批次上限 ¥{float(batch['max_budget']):,.2f}"
+                record(
+                    "budget_total",
+                    f"申请经费不得超过该批次上限 ¥{float(batch['max_budget']):,.2f}",
                 )
     elif budget is not None and budget < 0:
-        errors.append("申请经费不能为负数")
+        record("budget_total", "申请经费不能为负数")
 
-    return errors, budget, batch
+    return errors, field_errors, budget, batch
 
 
 def _prepare_attachment(upload) -> tuple[str, bytes, str]:
@@ -371,7 +402,7 @@ def _write_attachment(data: bytes, ext: str) -> str:
     return f"uploads/{stored}"
 
 
-def _render_form(project, form, batches, mode, status_code=200):
+def _render_form(project, form, batches, mode, status_code=200, field_errors=None):
     member_count = 1
     has_attachment = False
     if project is not None:
@@ -395,6 +426,7 @@ def _render_form(project, form, batches, mode, status_code=200):
             categories=PROJECT_CATEGORIES,
             member_count=member_count,
             has_attachment=has_attachment,
+            field_errors=field_errors or {},
         ),
         status_code,
     )
@@ -408,7 +440,7 @@ def new_project():
     if request.method == "POST":
         action = "submit" if request.form.get("action") == "submit" else "draft"
         form = _read_form()
-        errors, budget, batch = _validate_project(form, action, batches)
+        errors, field_errors, budget, batch = _validate_project(form, action, batches)
 
         attachment_original = attachment_data = attachment_ext = None
         upload = request.files.get("attachment")
@@ -417,11 +449,12 @@ def new_project():
                 attachment_original, attachment_data, attachment_ext = _prepare_attachment(upload)
             except ValueError as exc:
                 errors.append(str(exc))
+                field_errors.setdefault("attachment", str(exc))
 
         if errors:
             for message in errors:
                 flash(message, "error")
-            return _render_form(None, form, batches, "new", status_code=400)
+            return _render_form(None, form, batches, "new", status_code=400, field_errors=field_errors)
 
         status = "pending_review" if action == "submit" else "draft"
         with _db() as conn:
@@ -516,7 +549,7 @@ def edit_project(pid: int):
     if request.method == "POST":
         action = "submit" if request.form.get("action") == "submit" else "draft"
         form = _read_form()
-        errors, budget, batch = _validate_project(form, action, batches)
+        errors, field_errors, budget, batch = _validate_project(form, action, batches)
 
         attachment_original = attachment_data = attachment_ext = None
         upload = request.files.get("attachment")
@@ -525,11 +558,12 @@ def edit_project(pid: int):
                 attachment_original, attachment_data, attachment_ext = _prepare_attachment(upload)
             except ValueError as exc:
                 errors.append(str(exc))
+                field_errors.setdefault("attachment", str(exc))
 
         if errors:
             for message in errors:
                 flash(message, "error")
-            return _render_form(project, form, batches, "edit", status_code=400)
+            return _render_form(project, form, batches, "edit", status_code=400, field_errors=field_errors)
 
         status = "pending_review" if action == "submit" else "draft"
         with _db() as conn:
@@ -615,6 +649,13 @@ def project_list():
     category = (request.args.get("category") or "").strip()
     batch_id = (request.args.get("batch_id") or "").strip()
     keyword = (request.args.get("q") or "").strip()
+    sort = (request.args.get("sort") or "updated_desc").strip()
+    if sort not in PROJECT_SORT_SQL:
+        sort = "updated_desc"
+    try:
+        page = max(1, int(request.args.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
 
     sql = """
         SELECT p.*, u.real_name AS leader_name, b.name AS batch_name,
@@ -648,33 +689,57 @@ def project_list():
         sql += " AND (p.title LIKE ? OR u.real_name LIKE ?)"
         params.extend([f"%{keyword}%", f"%{keyword}%"])
 
-    sql += " ORDER BY p.updated_at DESC, p.id DESC"
+    sql += f" ORDER BY {PROJECT_SORT_SQL[sort]}"
 
     with _db() as conn:
-        projects = [dict(row) for row in conn.execute(sql, params).fetchall()]
+        all_projects = [dict(row) for row in conn.execute(sql, params).fetchall()]
         batches = [
             dict(row)
             for row in conn.execute(
                 "SELECT id, name FROM batches ORDER BY start_date DESC, id DESC"
             ).fetchall()
         ]
-        summary = {
-            "total": len(projects),
-            "pending": sum(1 for p in projects if p["status"] == "pending_review"),
-            "approved": sum(1 for p in projects if p["status"] in ("approved", "in_progress", "completed")),
-            "draft": sum(1 for p in projects if p["status"] in ("draft", "returned")),
-        }
+
+    total = len(all_projects)
+    pages = max(1, (total + PROJECT_LIST_PAGE_SIZE - 1) // PROJECT_LIST_PAGE_SIZE)
+    if page > pages:
+        page = pages
+    offset = (page - 1) * PROJECT_LIST_PAGE_SIZE
+    projects = all_projects[offset:offset + PROJECT_LIST_PAGE_SIZE]
+
+    summary = {
+        "total": total,
+        "pending": sum(1 for p in all_projects if p["status"] == "pending_review"),
+        "approved": sum(
+            1 for p in all_projects if p["status"] in ("approved", "in_progress", "final_submitted", "completed")
+        ),
+        "draft": sum(1 for p in all_projects if p["status"] in ("draft", "returned")),
+    }
+    pagination = {
+        "page": page,
+        "per_page": PROJECT_LIST_PAGE_SIZE,
+        "total": total,
+        "pages": pages,
+        "has_prev": page > 1,
+        "has_next": page < pages,
+        "start_idx": offset + 1 if total else 0,
+        "end_idx": min(offset + len(projects), total),
+    }
 
     return render_template(
         "projects/list.html",
         projects=projects,
         batches=batches,
         summary=summary,
+        pagination=pagination,
         status=status,
         category=category,
         batch_id=batch_id,
         keyword=keyword,
+        sort=sort,
+        sort_options=PROJECT_SORT_OPTIONS,
         categories=PROJECT_CATEGORIES,
+        member_limit=MEMBER_LIMIT,
     )
 
 

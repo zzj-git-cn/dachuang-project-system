@@ -165,7 +165,7 @@
         <h2 class="section-bar-title">快捷功能直达</h2>
       </div>
       <div class="quick-pills-grid">
-        {% for link in quick_links[:6] %}
+        {% for link in quick_links %}
         <a class="quick-pill-card" href="{{ link.href }}" title="{{ link.desc }}">
           <span class="quick-pill-ico">{{ tool_icon(link.href) }}</span>
           <span class="quick-pill-text">{{ link.title }}</span>

@@ -1,9 +1,9 @@
 /* ==========================================================================
-   GCU Aura 智能页面感知与聚光灯交互导览引擎（100% 离线原生 JS）
+   GCU Aura 智能页面感知与聚光灯交互导览引擎（静态资源全自托管原生 JS）
    支持：
-   1. 自动识别当前所在页面与用户角色，生成专属聚光灯步骤与功能速览
-   2. 新账号首次登录 / 每次新登录会话自动引导（支持“下次登录再提示”与“此后不再提醒”）
-   3. 跳过引导后弹出短暂悬浮字幕，并联动顶栏「? 帮助」按钮脉冲高亮
+   1. 自动识别当前所在页面、用户角色与实时业务上下文（开放批次、截止日期、预算余额）
+   2. 跳过单击直出（另提供一键「不再自动提醒」），并给 .portal-shell 加 inert 防止键盘穿透
+   3. 导览卡片自动避让 .metric-pod / .kpi-card 核心指标舱，绝不遮挡关键数字
    4. 导览内嵌交互式「试一试」动作，引领点击和尝试核心功能
    ========================================================================== */
 
@@ -18,11 +18,22 @@
   var uname = body.dataset.uname || '同学';
   var endpoint = body.dataset.endpoint || 'index';
   var loginSeq = body.dataset.loginSeq || 'default';
+  var batchName = body.dataset.batchName || '';
+  var batchEnd = body.dataset.batchEnd || '';
+  var batchCap = body.dataset.batchCap || '';
 
   var NEVER_KEY = 'gcu_guide_never_' + uid;
   var SESSION_KEY = 'gcu_guide_seen_' + uid + '_' + loginSeq;
 
   var helpBtn = document.getElementById('btn-page-help');
+  var portalShell = document.querySelector('.portal-shell');
+
+  function batchRuleText() {
+    if (!batchName) {
+      return '当前暂无开放接收新申报的批次，已立项项目仍可正常登记实施进度与经费。';
+    }
+    return '当前主开放批次「' + batchName + '」截止日期为 ' + batchEnd + '，单项资助上限 ' + batchCap + '。';
+  }
 
   function firstVisible(selectors) {
     var list = selectors.split(',');
@@ -47,8 +58,8 @@
           steps: [
             {
               selector: '.spotlight-stage',
-              title: '欢迎进入导师评审工作台',
-              desc: '这里汇总本年度开放批次信息，可一键进入评审中心处理待评立项申请，或浏览全校申报项目。',
+              title: '导师评审规则与本批节奏',
+              desc: batchRuleText() + ' 待评项目需给出 0–100 分整数评分与具体评语；推荐后进入学院终审，终审前可随时撤回重评。',
               tryLabel: '↗ 前往评审中心查看',
               tryHref: '/reviews'
             },
@@ -78,8 +89,8 @@
           steps: [
             {
               selector: '.spotlight-stage',
-              title: '全校大创项目统筹中枢',
-              desc: '在此快速直达全校数据看板、年度申报批次配置与在校生实名核验名册，右侧同步展示当前主开放批次。',
+              title: '全校大创统筹与审批规则',
+              desc: batchRuleText() + ' 终审不予立项须填写具体拒绝理由并自动通知学生；已立项项目在登记首笔经费或提交结题前可撤回终审。',
               tryLabel: '↗ 打开数据看板体验',
               tryHref: '/admin/analytics'
             },
@@ -107,8 +118,8 @@
         steps: [
           {
             selector: '.spotlight-stage',
-            title: uname + '，欢迎来到大创空间',
-            desc: '主视觉舱展示当前开放批次与单项资助上限。你可以先下载标准申报书 Word 模板，或直接发起立项申报。',
+            title: uname + '，本批大创申报要点',
+            desc: batchRuleText() + ' 申报需满足：简介 ≥50 字（建议 120 字以上）、团队含负责人上限 5 人、附件支持 PDF/DOCX/PNG/JPG（≤10MB）。',
             tryLabel: '↗ 前往项目申报体验',
             tryHref: '/projects/new'
           },
@@ -169,11 +180,20 @@
     if (endpoint === 'projects.project_detail') {
       var hero = document.querySelector('[data-project-status]');
       var st = hero ? hero.dataset.projectStatus : '';
+      var rem = hero ? (hero.dataset.budgetRemaining || '') : '';
+      var tot = hero ? (hero.dataset.budgetTotal || '') : '';
       var statusTip = st === 'approved'
-        ? '当前项目已正式立项，团队成员可在此登记阶段进度日志与经费支出，负责人可提交结题报告。'
+        ? ('当前处于第 4 阶段（中期实施）：批准经费 ' + tot + '，剩余可报销余量 ' + rem + '。登记阶段日志与经费后，可由负责人上传结题报告进入验收。')
         : (st === 'pending_review'
-          ? '当前项目处于待评审状态，导师审批前负责人可点击右上角「撤回修改」无损退回草稿。'
-          : '五步节点实时标出当前项目所处阶段，被退回或终止的节点也会醒目提示。');
+          ? '当前处于第 2 阶段（待导师评审）：导师审批前，负责人可点击右上角「撤回修改」退回草稿，已填表单、附件与团队成员全部保留。'
+          : (st === 'completed'
+            ? '当前处于第 5 阶段（结题归档）：项目已验收通过，编辑、进度与经费台账均已只读锁定留档。'
+            : (st === 'returned'
+              ? '当前申报被退回修改：请先查阅下方导师评审意见，按意见修改后重新提交评审。'
+              : '五步节点实时标出当前项目所处阶段，被退回或终止的节点也会醒目提示。')));
+      var budgetTip = st === 'approved'
+        ? ('当前批准总预算 ' + tot + '，剩余可用 ' + rem + '。系统实时校验「已用 + 剩余 = 总预算」，超支支出会精确到分拦截且不入库。')
+        : '系统严格核算「已用经费 + 剩余预算 = 总预算」，超额支出会被精确到分拦截且不入库；结题归档后自动只读锁定。';
       return {
         pageLabel: '项目详情页',
         steps: [
@@ -185,7 +205,7 @@
           {
             selector: '.view-tabs',
             title: '分段视图丝滑切换',
-            desc: '信息较多时可按「项目概览」「经费与进度」「评审与记录」聚焦查阅，无需刷新页面。',
+            desc: '支持点击或键盘左右方向键按「项目概览」「经费与进度」「评审与记录」聚焦查阅，无需刷新页面。',
             preferDock: 'right',
             tryLabel: '⚡ 切换查看「经费与进度」',
             tryAction: function () {
@@ -196,12 +216,12 @@
           {
             selector: '[data-section="execution"]',
             title: '经费防超支台账与实施日志',
-            desc: '系统严格核算「已用经费 + 剩余预算 = 总预算」，超额支出会被精确到分拦截且不入库；结题归档后自动只读锁定。'
+            desc: budgetTip
           },
           {
             selector: '.detail-aside',
             title: '团队协作与角色审批工作区',
-            desc: '草稿/退回阶段负责人可输入 12 位学号邀请队友（含负责人上限 5 人）；导师评审、管理员终审与撤回操作也会按权限在此置顶。'
+            desc: '草稿/退回阶段负责人可输入 12 位学号邀请队友（含负责人上限 5 人，待确认邀请亦计入名额）；导师评审、管理员终审与撤回操作按权限在此置顶。'
           }
         ]
       };
@@ -345,7 +365,7 @@
           {
             selector: '.mode-options',
             title: 'AI 三级优雅降级模式',
-            desc: '支持「云端 API → 本机 Ollama → 内置政策规则库」自动无缝降级，密钥仅保存在本机数据库中，离线也能稳定运行。'
+            desc: '支持「云端 API → 本机 Ollama → 内置 BM25 政策规则库」自动无缝降级，密钥仅保存在本机数据库中，支持校园内网独立部署协同及本地免外网演示。'
           },
           {
             selector: '.layout-2col > .stack:last-child > section:first-child',
@@ -386,13 +406,13 @@
   var state = {
     open: false,
     overviewMode: false,
-    skipMenuOpen: false,
     spec: null,
     index: 0,
     layer: null,
     spotlight: null,
     backdrop: null,
-    card: null
+    card: null,
+    prevFocus: null
   };
 
   function esc(str) {
@@ -429,8 +449,11 @@
       try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
     }
     state.open = false;
-    state.skipMenuOpen = false;
     state.overviewMode = false;
+    if (portalShell) {
+      portalShell.inert = false;
+      portalShell.removeAttribute('inert');
+    }
     if (state.layer && state.layer.parentNode) {
       state.layer.remove();
     }
@@ -438,6 +461,10 @@
     window.removeEventListener('resize', positionActiveStep);
     window.removeEventListener('scroll', positionActiveStep, true);
     document.removeEventListener('keydown', onKeyDown);
+    if (state.prevFocus && typeof state.prevFocus.focus === 'function') {
+      try { state.prevFocus.focus(); } catch (e) {}
+    }
+    state.prevFocus = null;
   }
 
   function handleSkipChoice(choice) {
@@ -503,45 +530,66 @@
     state.spotlight.style.height = sHeight + 'px';
     state.spotlight.style.borderRadius = spotRadius;
 
-    /* 计算导览卡最佳停靠方位 */
-    var cw = state.card.offsetWidth || 376;
-    var ch = state.card.offsetHeight || 240;
+    /* 计算导览卡最佳停靠方位，并自动避让 .metric-pod / .kpi-card 核心数字卡 */
+    var cw = state.card.offsetWidth || 356;
+    var ch = state.card.offsetHeight || 226;
     var gap = 14;
     var cardMinTop = isNavTarget ? 16 : 96;
-    var top, left;
 
-    var spaceBelow = vh - (sTop + sHeight);
-    var spaceAbove = sTop - (isNavTarget ? 0 : 86);
-    var spaceRight = vw - (sLeft + sWidth);
-    var spaceLeft = sLeft;
-
-    if (step.preferDock === 'right' && spaceRight >= cw + gap + 14) {
-      top = Math.min(
-        Math.max(cardMinTop, Math.round(sTop + (sHeight - ch) / 2)),
-        vh - ch - 16
-      );
-      left = sLeft + sWidth + gap;
-    } else if (spaceBelow >= ch + gap + 12) {
-      top = sTop + sHeight + gap;
-      left = Math.min(Math.max(14, sLeft), vw - cw - 14);
-    } else if (spaceAbove >= ch + gap + 12) {
-      top = sTop - ch - gap;
-      left = Math.min(Math.max(14, sLeft), vw - cw - 14);
-    } else if (spaceRight >= cw + gap + 14) {
-      top = Math.min(Math.max(cardMinTop, sTop), vh - ch - 16);
-      left = sLeft + sWidth + gap;
-    } else if (spaceLeft >= cw + gap + 14) {
-      top = Math.min(Math.max(cardMinTop, sTop), vh - ch - 16);
-      left = sLeft - cw - gap;
-    } else {
-      top = Math.max(cardMinTop, vh - ch - 20);
-      left = step.fallbackAlign === 'left'
-        ? Math.max(16, Math.min(sLeft + 14, vw - cw - 16))
-        : Math.max(14, vw - cw - 20);
+    function overlapArea(ax, ay, aw, ah, bx, by, bw, bh) {
+      var ox = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
+      var oy = Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
+      return ox * oy;
     }
 
-    state.card.style.top = Math.round(top) + 'px';
-    state.card.style.left = Math.round(left) + 'px';
+    var protectedBoxes = [];
+    document.querySelectorAll('.metric-pod, .kpi-card').forEach(function (el) {
+      if (target && (el === target || target.contains(el))) { return; }
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        protectedBoxes.push({ x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 });
+      }
+    });
+
+    function clampPos(t, l) {
+      return {
+        top: Math.min(Math.max(cardMinTop, t), Math.max(cardMinTop, vh - ch - 14)),
+        left: Math.min(Math.max(14, l), Math.max(14, vw - cw - 14))
+      };
+    }
+
+    var candidates = [];
+    if (step.preferDock === 'right') {
+      candidates.push(clampPos(Math.round(sTop + (sHeight - ch) / 2), sLeft + sWidth + gap));
+    }
+    candidates.push(clampPos(sTop + sHeight + gap, sLeft));
+    candidates.push(clampPos(sTop + sHeight + gap, vw - cw - 16));
+    candidates.push(clampPos(sTop - ch - gap, sLeft));
+    candidates.push(clampPos(sTop - ch - gap, vw - cw - 16));
+    candidates.push(clampPos(sTop, sLeft + sWidth + gap));
+    candidates.push(clampPos(sTop, sLeft - cw - gap));
+    candidates.push(clampPos(vh - ch - 18, step.fallbackAlign === 'left' ? Math.max(16, sLeft + 14) : vw - cw - 18));
+
+    var best = candidates[0];
+    var bestPenalty = Infinity;
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var cand = candidates[ci];
+      var spotOverlap = overlapArea(cand.left, cand.top, cw, ch, sLeft, sTop, sWidth, sHeight);
+      var podOverlap = 0;
+      for (var pi = 0; pi < protectedBoxes.length; pi++) {
+        var pb = protectedBoxes[pi];
+        podOverlap += overlapArea(cand.left, cand.top, cw, ch, pb.x, pb.y, pb.w, pb.h);
+      }
+      var penalty = spotOverlap * 4 + podOverlap * 6 + ci * 2;
+      if (penalty < bestPenalty) {
+        bestPenalty = penalty;
+        best = cand;
+        if (spotOverlap === 0 && podOverlap === 0) { break; }
+      }
+    }
+
+    state.card.style.top = Math.round(best.top) + 'px';
+    state.card.style.left = Math.round(best.left) + 'px';
   }
 
   function ensureTargetInView(callback) {
@@ -641,35 +689,23 @@
       }
     }
 
-    if (state.skipMenuOpen) {
-      html += '<div class="guide-skip-panel">'
-        + '<div class="guide-skip-label">跳过引导偏好设置：</div>'
-        + '<div class="guide-skip-choices">'
-        + '<button type="button" class="guide-skip-choice" data-skip-mode="next">'
-        + '<span>下次登录再提示</span><small>本次不再自动弹出</small>'
-        + '</button>'
-        + '<button type="button" class="guide-skip-choice" data-skip-mode="never">'
-        + '<span>已熟悉，此后不再提醒</span><small>仍可手动点击帮助</small>'
-        + '</button>'
-        + '</div>'
-        + '<button type="button" class="guide-skip-cancel" data-guide-act="cancel-skip">返回继续查看</button>'
-        + '</div>';
-    } else {
-      html += '<div class="guide-foot">'
-        + '<button type="button" class="guide-skip-trigger" data-guide-act="open-skip">跳过引导</button>'
-        + '<div class="guide-nav-btns">';
-      if (!state.overviewMode && state.index > 0) {
-        html += '<button type="button" class="btn btn-sm btn-ghost" data-guide-act="prev">上一步</button>';
-      }
-      if (state.overviewMode) {
-        html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">知道了</button>';
-      } else if (state.index < total - 1) {
-        html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="next">下一步 →</button>';
-      } else {
-        html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">完成体验</button>';
-      }
-      html += '</div></div>';
+    html += '<div class="guide-foot">'
+      + '<div class="guide-skip-actions">'
+      + '<button type="button" class="guide-skip-trigger" data-skip-mode="next">跳过引导</button>'
+      + '<button type="button" class="guide-skip-muted" data-skip-mode="never" title="以后登录不再自动弹出，仍可点击右上角帮助查看">不再自动提醒</button>'
+      + '</div>'
+      + '<div class="guide-nav-btns">';
+    if (!state.overviewMode && state.index > 0) {
+      html += '<button type="button" class="btn btn-sm btn-ghost" data-guide-act="prev">上一步</button>';
     }
+    if (state.overviewMode) {
+      html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">知道了</button>';
+    } else if (state.index < total - 1) {
+      html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="next">下一步 →</button>';
+    } else {
+      html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">完成体验</button>';
+    }
+    html += '</div></div>';
 
     state.card.innerHTML = html;
     ensureTargetInView(positionActiveStep);
@@ -680,7 +716,6 @@
     if (jump) {
       state.index = parseInt(jump.dataset.guideJump, 10) || 0;
       state.overviewMode = false;
-      state.skipMenuOpen = false;
       renderCard();
       return;
     }
@@ -702,13 +737,6 @@
       showSubtitleAndPulse('已完成当前页面指引，切换页面后点击右上角「? 帮助」可查看该页专属介绍');
     } else if (act === 'toggle-mode') {
       state.overviewMode = !state.overviewMode;
-      state.skipMenuOpen = false;
-      renderCard();
-    } else if (act === 'open-skip') {
-      state.skipMenuOpen = true;
-      renderCard();
-    } else if (act === 'cancel-skip') {
-      state.skipMenuOpen = false;
       renderCard();
     } else if (act === 'prev') {
       if (state.index > 0) { state.index--; renderCard(); }
@@ -730,20 +758,24 @@
     if (!state.open) { return; }
     if (e.key === 'Escape') {
       closeGuide(true);
-    } else if (e.key === 'ArrowRight' && !state.overviewMode && !state.skipMenuOpen) {
+    } else if (e.key === 'ArrowRight' && !state.overviewMode) {
       if (state.index < state.spec.steps.length - 1) { state.index++; renderCard(); }
-    } else if (e.key === 'ArrowLeft' && !state.overviewMode && !state.skipMenuOpen) {
+    } else if (e.key === 'ArrowLeft' && !state.overviewMode) {
       if (state.index > 0) { state.index--; renderCard(); }
     }
   }
 
   function openGuide(startOverview) {
     if (state.open) { closeGuide(false); }
+    state.prevFocus = document.activeElement;
     state.spec = getPageGuide();
     state.index = 0;
     state.overviewMode = !!startOverview;
-    state.skipMenuOpen = false;
     state.open = true;
+
+    if (portalShell) {
+      portalShell.inert = true;
+    }
 
     var layer = document.createElement('div');
     layer.className = 'guide-layer';
@@ -770,7 +802,9 @@
     var card = document.createElement('div');
     card.className = 'guide-card';
     card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-label', state.spec.pageLabel + '功能引导');
+    card.tabIndex = -1;
     card.addEventListener('click', onCardClick);
 
     layer.appendChild(backdrop);
@@ -788,6 +822,7 @@
     document.addEventListener('keydown', onKeyDown);
 
     renderCard();
+    try { card.focus({ preventScroll: true }); } catch (e) {}
   }
 
   if (helpBtn) {

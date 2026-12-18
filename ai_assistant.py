@@ -2,22 +2,30 @@
 
 三大能力：
     1. 三级优雅降级调用器：云端 OpenAI 兼容接口 → 本地 Ollama → 内置规则/知识库
-    2. AI 申报格式智能预审（规则打底 + 大模型润色建议）
-    3. 4 分类政策答疑与「防胡说」转人工兜底
+    2. AI 申报格式智能预审（6 维确定性规则打底 + 大模型润色建议）
+    3. 4 分类政策答疑：Okapi BM25 + 字符二元组混合检索、轻量 RAG 上下文锚定、
+       置信度门控选择性拒答与人工窗口兜底
+
+学术依据：
+    * Robertson & Zaragoza (2009), Okapi BM25 概率相关性框架
+    * Wen et al. (2025, TACL), 选择性拒答（Abstention）与未知边界识别
+    * Li et al. (2025, Computers & Education: AI), 教育场景 RAG 事实锚定防幻觉
 
 设计约束：
-    * 只用标准库 urllib.request，不引入任何新依赖；
-    * 任何一级失败都不得让接口 500，必须能落到内置引擎；
-    * 大模型回复若含 [NEED_HUMAN] 或本地库置信度不足，一律转人工。
+    * 仅使用 Python 标准库（urllib.request / math），零额外依赖；
+    * 任何一级失败均不返回 500，自动降级至内置检索引擎；
+    * 显式人工意图、大模型 [NEED_HUMAN] 或检索置信度低于阈值 τ 时一律转人工。
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import urllib.error
 import urllib.request
+from collections import Counter
 from contextlib import contextmanager
 
 from flask import (
@@ -544,7 +552,14 @@ QA_QUICK_QUESTIONS = {
 
 HANDOFF_INTENTS = ("转人工", "人工客服", "找老师", "联系老师", "联系管理员", "咨询老师",
                    "忘记密码", "客服", "打电话", "人工")
-QA_THRESHOLD = 2.0
+QA_THRESHOLD = 2.8
+RAG_CONTEXT_THRESHOLD = 2.4
+BM25_K1 = 1.5
+BM25_B = 0.75
+_BM25_STOP_BIGRAMS = frozenset({
+    "多少", "怎么", "什么", "哪些", "可以", "请问", "哪里", "是否", "需要", "应该",
+    "怎样", "如何", "还是", "或者", "这个", "那个", "一下", "我们", "你们", "他们",
+})
 
 
 def _bigrams(text: str) -> set[str]:
@@ -554,26 +569,121 @@ def _bigrams(text: str) -> set[str]:
     return {cleaned[i:i + 2] for i in range(len(cleaned) - 1)}
 
 
-def score_faq(question: str, entry: dict, category: str = "") -> float:
+def _tokenize_for_bm25(text: str) -> list[str]:
+    """中文字符二元组 + 英文/数字词元分词器（过滤高频通用疑问词，零外部依赖）。"""
+    lowered = (text or "").lower()
+    ascii_terms = re.findall(r"[a-z0-9]+", lowered)
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]+", lowered)
+    tokens: list[str] = list(ascii_terms)
+    for run in cjk_runs:
+        if len(run) == 1:
+            tokens.append(run)
+        else:
+            tokens.extend(
+                bg for bg in (run[i:i + 2] for i in range(len(run) - 1))
+                if bg not in _BM25_STOP_BIGRAMS
+            )
+    return tokens
+
+
+def _build_bm25_index(entries: list[dict]) -> dict:
+    """预计算政策语料库的文档词频、文档长度与 IDF 表。"""
+    docs: list[Counter] = []
+    doc_lens: list[int] = []
+    df: Counter = Counter()
+    for entry in entries:
+        text = " ".join(
+            [entry["question"], entry["question"], " ".join(entry["keywords"]), entry["answer"]]
+        )
+        toks = _tokenize_for_bm25(text)
+        tf = Counter(toks)
+        docs.append(tf)
+        doc_lens.append(len(toks) or 1)
+        for term in tf:
+            df[term] += 1
+    n_docs = len(entries) or 1
+    avgdl = sum(doc_lens) / n_docs
+    idf = {
+        term: math.log((n_docs - freq + 0.5) / (freq + 0.5) + 1.0)
+        for term, freq in df.items()
+    }
+    return {"docs": docs, "doc_lens": doc_lens, "avgdl": avgdl, "idf": idf}
+
+
+_BM25_INDEX = _build_bm25_index(FAQ)
+
+
+def _bm25_score(query_tokens: list[str], doc_index: int) -> float:
+    """标准 Okapi BM25 相关性得分。"""
+    if not query_tokens:
+        return 0.0
+    tf_map = _BM25_INDEX["docs"][doc_index]
+    dl = _BM25_INDEX["doc_lens"][doc_index]
+    avgdl = _BM25_INDEX["avgdl"]
+    idf_map = _BM25_INDEX["idf"]
+    total = 0.0
+    for term in set(query_tokens):
+        freq = tf_map.get(term, 0)
+        if not freq:
+            continue
+        idf = idf_map.get(term, 0.0)
+        denom = freq + BM25_K1 * (1.0 - BM25_B + BM25_B * dl / avgdl)
+        total += idf * (freq * (BM25_K1 + 1.0)) / denom
+    return total
+
+
+def score_faq(question: str, entry: dict, category: str = "", doc_index: int | None = None) -> float:
+    """BM25 + 精准关键词 + 字符二元组 Jaccard 混合相关性评分。"""
     q = (question or "").lower()
+    if doc_index is None:
+        doc_index = next((idx for idx, item in enumerate(FAQ) if item["id"] == entry["id"]), 0)
+
+    bm25 = _bm25_score(_tokenize_for_bm25(q), doc_index)
     keyword_hits = sum(1 for kw in entry["keywords"] if kw.lower() in q)
     q_bi = _bigrams(q)
     a_bi = _bigrams(entry["question"] + entry["answer"])
     union = q_bi | a_bi
     jaccard = len(q_bi & a_bi) / len(union) if union else 0.0
-    bonus = 0.8 if category and entry["category"] == category else 0.0
-    return keyword_hits * 2.2 + jaccard * 3.0 + bonus
+
+    # 仅在存在实际词项或语义重叠时才叠加分类先验，防止跨领域无关提问借分类加分越过阈值
+    has_signal = bm25 > 0.35 or keyword_hits > 0 or jaccard >= 0.08
+    bonus = 0.6 if (has_signal and category and entry["category"] == category) else 0.0
+    return bm25 * 0.45 + keyword_hits * 1.8 + jaccard * 2.5 + bonus
+
+
+def retrieve_faq_candidates(
+    question: str, category: str = "", top_k: int = 3
+) -> list[tuple[dict, float]]:
+    """按混合评分降序召回 Top-K 政策条目，供 RAG 上下文注入与本地兜底复用。"""
+    scored = [
+        (entry, score_faq(question, entry, category, idx))
+        for idx, entry in enumerate(FAQ)
+    ]
+    scored.sort(key=lambda pair: pair[1], reverse=True)
+    return scored[:top_k]
 
 
 def search_faq(question: str, category: str = "") -> tuple[dict | None, float]:
-    best_entry, best_score = None, 0.0
-    for entry in FAQ:
-        current = score_faq(question, entry, category)
-        if current > best_score:
-            best_entry, best_score = entry, current
-    if best_entry and best_score >= QA_THRESHOLD:
+    """置信度门控检索：低于 QA_THRESHOLD 时返回 None，触发选择性拒答。"""
+    candidates = retrieve_faq_candidates(question, category, top_k=1)
+    if not candidates:
+        return None, 0.0
+    best_entry, best_score = candidates[0]
+    if best_score >= QA_THRESHOLD:
         return best_entry, best_score
     return None, best_score
+
+
+def _build_rag_context(candidates: list[tuple[dict, float]]) -> str:
+    """将高置信度召回政策条目拼装为大模型事实锚定上下文。"""
+    relevant = [
+        f"- [{CATEGORY_TITLE.get(entry['category'], '')}] {entry['question']}：{entry['answer']}"
+        for entry, score in candidates
+        if score >= RAG_CONTEXT_THRESHOLD
+    ]
+    if not relevant:
+        return ""
+    return "\n已检索到的本校大创政策参考条款（优先据此作答，严禁超出范围编造）：\n" + "\n".join(relevant)
 
 
 QA_SYSTEM_PROMPT = (
@@ -707,10 +817,16 @@ def api_qa():
                 )
             )
 
-        # 2) 三级引擎
+        # 2) 轻量 RAG 检索召回 + 三级引擎调用
+        candidates = retrieve_faq_candidates(question, category, top_k=3)
+        rag_context = _build_rag_context(candidates)
         messages = [
-            {"role": "system", "content": QA_SYSTEM_PROMPT
-             + (f"\n当前问题所属分类：{CATEGORY_TITLE.get(category, '未分类')}" if category else "")},
+            {
+                "role": "system",
+                "content": QA_SYSTEM_PROMPT
+                + (f"\n当前问题所属分类：{CATEGORY_TITLE.get(category, '未分类')}" if category else "")
+                + rag_context,
+            },
             {"role": "user", "content": question},
         ]
         text, mode, notice = generate_reply(messages, settings)
@@ -725,6 +841,8 @@ def api_qa():
                         "大模型判断该问题超出可答范围，已自动转人工。",
                     )
                 )
+            top_hit = candidates[0] if candidates and candidates[0][1] >= RAG_CONTEXT_THRESHOLD else None
+            top_matched = top_hit[0]["question"] if top_hit else ""
             return jsonify(
                 {
                     "ok": True,
@@ -733,11 +851,14 @@ def api_qa():
                     "mode": mode,
                     "mode_label": MODE_LABELS.get(mode, MODE_LABELS["local"]),
                     "fallback_notice": "",
+                    "matched": top_matched,
+                    "confidence": round(top_hit[1], 2) if top_hit else None,
+                    "retrieval_method": "BM25+CharBigram RAG" if top_matched else "LLM",
                     "contact": contact,
                 }
             )
 
-        # 3) 内置知识库兜底
+        # 3) 内置 BM25 混合检索引擎 + 置信度门控选择性拒答
         entry, confidence = search_faq(question, category)
         if entry is None:
             return jsonify(
@@ -759,6 +880,7 @@ def api_qa():
                 "fallback_notice": notice,
                 "matched": entry["question"],
                 "confidence": round(confidence, 2),
+                "retrieval_method": "BM25+CharBigram",
                 "contact": contact,
             }
         )

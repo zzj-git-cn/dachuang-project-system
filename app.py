@@ -45,6 +45,8 @@ def create_app(db_path: str | None = None) -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["DB_PATH"] = init_db(db_path)
     app.config["UPLOAD_DIR"] = os.path.join(app.root_path, "uploads")
+    # 默认开启课程演示模式；正式校内部署时设置 DACHUANG_DEMO=0 即可隐藏登录页一键填入区
+    app.config["DEMO_MODE"] = os.environ.get("DACHUANG_DEMO", "1") == "1"
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(projects_bp)
@@ -94,6 +96,7 @@ def create_app(db_path: str | None = None) -> Flask:
     def inject_globals():
         user = _current_user()
         unread = 0
+        active_batch_meta = None
         if user:
             conn = _connect()
             try:
@@ -101,6 +104,15 @@ def create_app(db_path: str | None = None) -> Flask:
                     "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
                     (user["id"],),
                 ).fetchone()[0]
+                row = conn.execute(
+                    """
+                    SELECT name, end_date, max_budget FROM batches
+                    WHERE is_active = 1
+                    ORDER BY start_date DESC, id DESC LIMIT 1
+                    """
+                ).fetchone()
+                if row:
+                    active_batch_meta = dict(row)
             except sqlite3.Error:
                 unread = 0
             finally:
@@ -114,6 +126,8 @@ def create_app(db_path: str | None = None) -> Flask:
             "role_labels": ROLE_LABELS,
             "status_labels": PROJECT_STATUS_LABELS,
             "current_year": datetime.now().year,
+            "show_demo": app.config["DEMO_MODE"],
+            "active_batch_meta": active_batch_meta,
         }
 
     @app.template_filter("money")
@@ -319,8 +333,8 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict], l
 
 
 def _quick_links(role: str) -> list[dict]:
-    """快捷入口：已实现的直接可点，未实现的标注开放阶段。"""
-    ai_help = {"title": "AI 政策答疑", "desc": "4 类大创政策问答，答不上自动转人工", "href": "/ai/qa", "tone": "blue"}
+    """工作台快捷功能直达（避免与顶栏主导航机械重复，突出二级高频工具）。"""
+    ai_help = {"title": "AI 政策答疑", "desc": "4 类大创政策问答，低置信度自动转人工", "href": "/ai/qa", "tone": "blue"}
     common = [
         {
             "title": "修改密码",
@@ -331,25 +345,23 @@ def _quick_links(role: str) -> list[dict]:
     ]
     if role == "admin":
         return [
-            {"title": "数据看板", "desc": "立项率、经费执行率与学院汇总", "href": "/admin/analytics", "tone": "teal"},
             {"title": "批次管理", "desc": "开放申报批次、设置单项经费上限", "href": "/admin/batches", "tone": "amber"},
-            {"title": "全部项目", "desc": "查看全校申报与立项进展", "href": "/projects", "tone": "teal"},
-            {"title": "用户管理", "desc": "查看账号、重置密码", "href": "/admin/users", "tone": "teal"},
-            {"title": "名册管理", "desc": "维护学籍名册、CSV 批量导入", "href": "/admin/roster", "tone": "green"},
-            {"title": "AI 与联系方式配置", "desc": "三级降级模式、密钥与人工窗口", "href": "/admin/settings", "tone": "blue"},
+            {"title": "在校生名册", "desc": "维护学籍名册、CSV 批量导入", "href": "/admin/roster", "tone": "green"},
+            {"title": "用户管理", "desc": "搜索账号、单人及批量重置密码", "href": "/admin/users", "tone": "teal"},
+            {"title": "系统设置", "desc": "AI 三级降级策略与教务人工窗口", "href": "/admin/settings", "tone": "blue"},
+            {"title": "全部项目", "desc": "按状态筛选、排序与分页检索全校项目", "href": "/projects", "tone": "teal"},
         ] + common
     if role == "teacher":
         return [
-            {"title": "评审中心", "desc": "待评审项目与历史评审记录", "href": "/reviews", "tone": "amber"},
-            {"title": "全部项目", "desc": "浏览所有项目与团队成员", "href": "/projects", "tone": "teal"},
+            {"title": "评审中心", "desc": "待评审项目队列与历史评审记录", "href": "/reviews", "tone": "amber"},
+            {"title": "全部项目", "desc": "浏览全校申报进展与团队构成", "href": "/projects", "tone": "teal"},
             ai_help,
         ] + common
     return [
-        {"title": "项目申报", "desc": "提交立项申请、预算与申报书", "href": "/projects/new", "tone": "teal"},
-        {"title": "我的项目", "desc": "查看进度、团队与附件", "href": "/projects", "tone": "green"},
-        {"title": "通知中心", "desc": "组队邀请与站内消息", "href": "/notifications", "tone": "amber"},
-        ai_help,
         {"title": "申报书模板", "desc": "下载标准立项申报书 Word 模板", "href": "/projects/template/download", "tone": "teal"},
+        {"title": "项目申报", "desc": "提交立项申请、预算与 AI 格式体检", "href": "/projects/new", "tone": "teal"},
+        {"title": "通知中心", "desc": "处理组队邀请与查看评审结果", "href": "/notifications", "tone": "amber"},
+        ai_help,
     ] + common
 
 

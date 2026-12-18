@@ -16,10 +16,12 @@
   <aside class="stack">
     <section class="card">
       <h2 class="card-title">咨询分类</h2>
-      <div class="qa-nav-list" role="tablist">
+      <div class="qa-nav-list" role="tablist" aria-label="咨询分类">
         {% for c in categories %}
         <button type="button" class="qa-tab{% if loop.first %} is-active{% endif %}"
-                data-category="{{ c.key }}" role="tab">{{ c.title }}</button>
+                data-category="{{ c.key }}" role="tab"
+                aria-selected="{{ 'true' if loop.first else 'false' }}"
+                tabindex="{{ '0' if loop.first else '-1' }}">{{ c.title }}</button>
         {% endfor %}
       </div>
       <div class="divider"></div>
@@ -62,7 +64,9 @@
 
     <form class="chat-compose" id="qa-form">
       <input class="input" id="qa-question" type="text" maxlength="200"
+             aria-label="输入大创政策问题"
              placeholder="请输入您的问题，按回车发送…" required autocomplete="off">
+      <button class="btn btn-warn-soft" type="button" id="qa-abort" hidden>中止生成</button>
       <button class="btn btn-primary" type="submit" id="qa-submit">发送</button>
     </form>
   </section>
@@ -74,14 +78,17 @@
 (function () {
   var QUICK = {{ quick_questions | tojson }};
   var $ = function (id) { return document.getElementById(id); };
-  var tabs = document.querySelectorAll('.qa-tab');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.qa-tab'));
   var quickBox = $('qa-quick');
   var form = $('qa-form');
   var input = $('qa-question');
   var stream = $('chat-stream');
   var submitBtn = $('qa-submit');
+  var abortBtn = $('qa-abort');
   var clearBtn = $('qa-clear');
   var activeCategory = tabs.length ? tabs[0].dataset.category : '';
+  var activeController = null;
+  var hasUserTurns = false;
 
   function esc(value) {
     return String(value == null ? '' : value)
@@ -119,7 +126,11 @@
 
     var inner = '<div class="chat-bubble">' + esc(data.answer || data.error || '暂时无法回答，请稍后重试。');
     if (data.matched) {
-      inner += '<div class="chat-match">参考条目：' + esc(data.matched) + '</div>';
+      var matchMeta = '参考条目：' + esc(data.matched);
+      if (typeof data.confidence === 'number') {
+        matchMeta += '（BM25 混合置信度 ' + data.confidence + '）';
+      }
+      inner += '<div class="chat-match">' + matchMeta + '</div>';
     }
     if (data.fallback_notice) {
       inner += '<div class="chat-notice">' + esc(data.fallback_notice) + '</div>';
@@ -161,19 +172,46 @@
     });
   }
 
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      tabs.forEach(function (t) { t.classList.remove('is-active'); });
-      tab.classList.add('is-active');
-      activeCategory = tab.dataset.category;
-      renderQuick();
+  function activateCategory(tab) {
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+      t.tabIndex = active ? 0 : -1;
+    });
+    activeCategory = tab.dataset.category;
+    renderQuick();
+  }
+
+  tabs.forEach(function (tab, idx) {
+    tab.addEventListener('click', function () { activateCategory(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { nextIdx = (idx + 1) % tabs.length; }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { nextIdx = (idx - 1 + tabs.length) % tabs.length; }
+      else if (e.key === 'Home') { nextIdx = 0; }
+      else if (e.key === 'End') { nextIdx = tabs.length - 1; }
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        activateCategory(tabs[nextIdx]);
+      }
     });
   });
 
+  if (abortBtn) {
+    abortBtn.addEventListener('click', function () {
+      if (activeController) { activeController.abort(); }
+    });
+  }
+
   function ask(question) {
+    if (activeController) { activeController.abort(); }
+    hasUserTurns = true;
     appendUser(question);
     submitBtn.disabled = true;
     submitBtn.textContent = '回复中…';
+    if (abortBtn) { abortBtn.hidden = false; }
 
     var pending = document.createElement('div');
     pending.className = 'chat-msg chat-msg--bot';
@@ -181,22 +219,32 @@
     stream.appendChild(pending);
     scrollBottom();
 
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeController = controller;
+
     fetch('{{ url_for("ai.api_qa") }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ question: question, category: activeCategory })
+      body: JSON.stringify({ question: question, category: activeCategory }),
+      signal: controller ? controller.signal : undefined
     }).then(function (r) { return r.json(); })
       .then(function (data) {
         pending.remove();
         appendBot(data);
       })
-      .catch(function () {
+      .catch(function (err) {
         pending.remove();
-        appendBot({ answer: '服务暂时不可用，请稍后重试。', mode: 'local', mode_label: '内置智能引擎' });
+        if (err && err.name === 'AbortError') {
+          appendBot({ answer: '已中止本次生成，您可以修改问题后重新发送。', mode: 'local', mode_label: '已中止' });
+        } else {
+          appendBot({ answer: '服务暂时不可用，请稍后重试。', mode: 'local', mode_label: '内置智能引擎' });
+        }
       })
       .finally(function () {
+        if (activeController === controller) { activeController = null; }
         submitBtn.disabled = false;
         submitBtn.textContent = '发送';
+        if (abortBtn) { abortBtn.hidden = true; }
         input.focus();
       });
   }
@@ -210,6 +258,11 @@
   });
 
   clearBtn.addEventListener('click', function () {
+    if (hasUserTurns && !confirm('确定清空当前全部对话记录吗？清空后无法恢复。')) {
+      return;
+    }
+    if (activeController) { activeController.abort(); }
+    hasUserTurns = false;
     stream.innerHTML = '<div class="chat-msg chat-msg--bot">'
       + '<div class="chat-meta"><span>大创政策助手</span></div>'
       + '<div class="chat-bubble">对话已清空，请问您还有什么关于大创项目的问题？'

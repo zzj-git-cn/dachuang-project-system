@@ -35,7 +35,10 @@
       <div class="form-grid">
         <label class="field">
           <span class="field-label">所属批次</span>
-          <select class="input" name="batch_id" id="batch_id" required>
+          <select class="input{% if field_errors and field_errors.get('batch_id') %} is-invalid{% endif %}"
+                  name="batch_id" id="batch_id"
+                  {% if field_errors and field_errors.get('batch_id') %}aria-invalid="true" aria-describedby="err-batch"{% endif %}
+                  required>
             <option value="">请选择开放批次</option>
             {% for b in batches %}
             <option value="{{ b.id }}" {% if form.batch_id == b.id|string %}selected{% endif %}>
@@ -43,42 +46,72 @@
             </option>
             {% endfor %}
           </select>
+          {% if field_errors and field_errors.get('batch_id') %}
+          <span class="field-error" id="err-batch" role="alert">{{ field_errors.batch_id }}</span>
+          {% endif %}
         </label>
         <label class="field">
           <span class="field-label">项目类别</span>
-          <select class="input" name="category" id="category" required>
+          <select class="input{% if field_errors and field_errors.get('category') %} is-invalid{% endif %}"
+                  name="category" id="category"
+                  {% if field_errors and field_errors.get('category') %}aria-invalid="true" aria-describedby="err-category"{% endif %}
+                  required>
             {% for c in categories %}
             <option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ c }}</option>
             {% endfor %}
           </select>
+          {% if field_errors and field_errors.get('category') %}
+          <span class="field-error" id="err-category" role="alert">{{ field_errors.category }}</span>
+          {% endif %}
         </label>
       </div>
 
       <label class="field">
         <span class="field-label">项目名称 <em>建议 6–40 字，突出研究对象与创新点</em></span>
-        <input class="input" type="text" name="title" id="title" maxlength="120" value="{{ form.title }}"
-               placeholder="例如：面向校园场景的智能垃圾分类引导系统" required>
+        <input class="input{% if field_errors and field_errors.get('title') %} is-invalid{% endif %}"
+               type="text" name="title" id="title" maxlength="120" value="{{ form.title }}"
+               placeholder="例如：面向校园场景的智能垃圾分类引导系统"
+               {% if field_errors and field_errors.get('title') %}aria-invalid="true" aria-describedby="err-title"{% endif %}
+               required>
+        {% if field_errors and field_errors.get('title') %}
+        <span class="field-error" id="err-title" role="alert">{{ field_errors.title }}</span>
+        {% endif %}
       </label>
 
       <label class="field">
         <span class="field-label">项目简介 <em>提交评审不少于 50 字，建议 120 字以上并涵盖背景、路线与成果</em></span>
-        <textarea class="input textarea" name="summary" id="summary" rows="6"
-                  placeholder="请简述立项背景、拟解决的核心问题、研究内容与技术路线、预期成果">{{ form.summary }}</textarea>
+        <textarea class="input textarea{% if field_errors and field_errors.get('summary') %} is-invalid{% endif %}"
+                  name="summary" id="summary" rows="6"
+                  placeholder="请简述立项背景、拟解决的核心问题、研究内容与技术路线、预期成果"
+                  {% if field_errors and field_errors.get('summary') %}aria-invalid="true" aria-describedby="err-summary"{% endif %}>{{ form.summary }}</textarea>
         <span class="field-hint">当前已输入 <strong id="summary-count">{{ form.summary|length }}</strong> 字</span>
+        {% if field_errors and field_errors.get('summary') %}
+        <span class="field-error" id="err-summary" role="alert">{{ field_errors.summary }}</span>
+        {% endif %}
       </label>
 
       <div class="form-grid">
         <label class="field">
           <span class="field-label">申请经费（元） <em>须大于 0 且不超过批次上限</em></span>
-          <input class="input" type="number" name="budget_total" id="budget_total" step="0.01" min="0"
-                 value="{{ form.budget_total }}" placeholder="例如 6800">
+          <input class="input{% if field_errors and field_errors.get('budget_total') %} is-invalid{% endif %}"
+                 type="number" name="budget_total" id="budget_total" step="0.01" min="0"
+                 value="{{ form.budget_total }}" placeholder="例如 6800"
+                 {% if field_errors and field_errors.get('budget_total') %}aria-invalid="true" aria-describedby="err-budget"{% endif %}>
+          {% if field_errors and field_errors.get('budget_total') %}
+          <span class="field-error" id="err-budget" role="alert">{{ field_errors.budget_total }}</span>
+          {% endif %}
         </label>
         <label class="field">
           <span class="field-label">申报书附件 <em>.pdf / .docx / .png / .jpg，≤ 10MB</em></span>
-          <input class="input input-file" type="file" name="attachment" id="attachment"
-                 accept=".pdf,.docx,.png,.jpg,application/pdf">
+          <input class="input input-file{% if field_errors and field_errors.get('attachment') %} is-invalid{% endif %}"
+                 type="file" name="attachment" id="attachment"
+                 accept=".pdf,.docx,.png,.jpg,application/pdf"
+                 {% if field_errors and field_errors.get('attachment') %}aria-invalid="true" aria-describedby="err-attachment"{% endif %}>
           {% if mode == 'edit' and project.attachment_name %}
           <span class="field-hint">当前附件：{{ project.attachment_name }}（重新上传将替换原文件）</span>
+          {% endif %}
+          {% if field_errors and field_errors.get('attachment') %}
+          <span class="field-error" id="err-attachment" role="alert">{{ field_errors.attachment }}</span>
           {% endif %}
         </label>
       </div>
@@ -208,7 +241,10 @@
   function render(data) {
     var score = Math.max(0, Math.min(100, Number(data.score) || 0));
     var arc = $('score-arc');
-    var color = score >= 80 ? '#1D734C' : (score >= 60 ? '#D98A1C' : '#B8332A');
+    var css = getComputedStyle(document.documentElement);
+    var color = score >= 80
+      ? css.getPropertyValue('--ok').trim()
+      : (score >= 60 ? css.getPropertyValue('--warn-accent').trim() : css.getPropertyValue('--danger').trim());
     arc.style.stroke = color;
     arc.style.strokeDashoffset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(2);
 
@@ -298,6 +334,8 @@
   $('btn-precheck-deep').addEventListener('click', function () { runPrecheck(true); });
 
   refreshCount();
+  var firstInvalid = document.querySelector('#project-form [aria-invalid="true"]');
+  if (firstInvalid) { firstInvalid.focus(); }
   if (batchInput && batchInput.value) { runPrecheck(false); }
 })();
 </script>

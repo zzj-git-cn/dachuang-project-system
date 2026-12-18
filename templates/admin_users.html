@@ -5,19 +5,47 @@
 <div class="page-hero">
   <div>
     <h1 class="page-title">用户管理</h1>
-    <p class="page-sub">查看全校已开通账号的角色、学号与所属学院（共 {{ summary.total }} 人 · 学生 {{ summary.student }} · 教师 {{ summary.teacher }} · 管理员 {{ summary.admin }}）</p>
+    <p class="page-sub">查看全校已开通账号的角色、学号与所属学院（共 {{ summary.total }} 个已开通账号 · 学生 {{ summary.student }} · 教师 {{ summary.teacher }} · 管理员 {{ summary.admin }}；在册未注册学生见右侧名册）</p>
   </div>
   <a class="btn btn-outline" href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
 </div>
 {% endblock %}
 
 {% block content %}
-<div class="card card--flush">
+<div class="card">
+  <div class="users-toolbar">
+    <form method="get" action="{{ url_for('auth.admin_users') }}" class="filter-bar filter-bar--inline">
+      <select class="input input-sm" name="role" aria-label="按角色筛选" onchange="this.form.submit()">
+        <option value="">全部角色</option>
+        {% for key, label in role_labels.items() %}
+        <option value="{{ key }}" {% if role_filter == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input class="input input-sm filter-search" type="text" name="q" value="{{ keyword }}"
+             aria-label="搜索用户名、姓名、学号或学院" placeholder="搜索用户名 / 姓名 / 学号 / 学院">
+      <button class="btn btn-sm btn-primary" type="submit">搜索</button>
+      {% if keyword or role_filter %}
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('auth.admin_users') }}">重置</a>
+      {% endif %}
+    </form>
+
+    <form method="post" action="{{ url_for('auth.batch_reset_password') }}" id="batch-reset-form" class="batch-toolbar">
+      <span class="muted small" id="batch-count-text">已勾选 0 人</span>
+      <button class="btn btn-sm btn-warn-soft" type="submit" id="btn-batch-reset" disabled>
+        批量重置密码
+      </button>
+    </form>
+  </div>
+
+  {% if users %}
   <div class="table-wrap">
     <table class="table">
       <thead>
         <tr>
-          <th>ID</th>
+          <th class="col-check">
+            <input type="checkbox" id="select-all-users" aria-label="全选当前列表用户">
+          </th>
+          <th>序号</th>
           <th>用户名</th>
           <th>姓名</th>
           <th>角色</th>
@@ -30,7 +58,11 @@
       <tbody>
         {% for u in users %}
         <tr>
-          <td class="muted">{{ u.id }}</td>
+          <td class="col-check">
+            <input type="checkbox" class="user-check" name="user_ids" value="{{ u.id }}"
+                   form="batch-reset-form" aria-label="勾选 {{ u.real_name }}">
+          </td>
+          <td class="muted">{{ loop.index }}</td>
           <td class="cell-title">{{ u.username }}</td>
           <td>
             {{ u.real_name }}
@@ -43,7 +75,7 @@
           <td class="num">
             <form method="post" class="inline-form"
                   action="{{ url_for('auth.reset_password', uid=u.id) }}"
-                  onsubmit="return confirm('确认将「{{ u.real_name }}」的密码重置为学号后 6 位吗？该用户下次登录会被提示修改密码。');">
+                  onsubmit="return confirm('确认将「{{ u.real_name }}」的密码重置为{{ '学号后 6 位' if u.student_id else '默认密码 123456' }}吗？该用户下次登录会被提示修改密码。');">
               <button class="btn btn-sm btn-outline" type="submit">重置密码</button>
             </form>
           </td>
@@ -52,5 +84,54 @@
       </tbody>
     </table>
   </div>
+  <div class="pagination-bar">
+    <span class="muted small">当前显示 <strong>{{ summary.shown }}</strong> / 共 {{ summary.total }} 个已开通账号（学生密码重置为学号后 6 位，教职工重置为 123456；结果提示条需手动关闭）</span>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>没有找到匹配的账号记录。</p>
+    <p class="muted small">请调整角色筛选或搜索关键词。</p>
+  </div>
+  {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var selectAll = document.getElementById('select-all-users');
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.user-check'));
+  var countEl = document.getElementById('batch-count-text');
+  var batchBtn = document.getElementById('btn-batch-reset');
+  var batchForm = document.getElementById('batch-reset-form');
+
+  function sync() {
+    var selected = checks.filter(function (c) { return c.checked; }).length;
+    if (countEl) { countEl.textContent = '已勾选 ' + selected + ' 人'; }
+    if (batchBtn) { batchBtn.disabled = selected === 0; }
+    if (selectAll && checks.length) {
+      selectAll.checked = selected === checks.length;
+      selectAll.indeterminate = selected > 0 && selected < checks.length;
+    }
+  }
+
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      checks.forEach(function (c) { c.checked = selectAll.checked; });
+      sync();
+    });
+  }
+  checks.forEach(function (c) { c.addEventListener('change', sync); });
+  if (batchForm) {
+    batchForm.addEventListener('submit', function (e) {
+      var selected = checks.filter(function (c) { return c.checked; }).length;
+      if (!selected) { e.preventDefault(); return; }
+      if (!confirm('确认批量重置已勾选的 ' + selected + ' 个账号密码吗？\n学生账号将重置为学号后 6 位，教职工账号重置为 123456，并推送站内改密提醒。')) {
+        e.preventDefault();
+      }
+    });
+  }
+  sync();
+})();
+</script>
 {% endblock %}

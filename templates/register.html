@@ -28,35 +28,65 @@
       <p class="auth-main-sub">每个学号仅可绑定一个系统账号</p>
     </div>
 
-    <form method="post" action="{{ url_for('auth.register') }}" class="form" autocomplete="off">
+    <form method="post" action="{{ url_for('auth.register') }}" class="form">
       <div class="form-grid">
         <label class="field">
           <span class="field-label">学号 <em>12 位数字</em></span>
-          <input class="input" type="text" name="student_id" maxlength="12" inputmode="numeric"
+          <input class="input{% if field_errors and field_errors.get('student_id') %} is-invalid{% endif %}"
+                 type="text" name="student_id" maxlength="12" inputmode="numeric"
                  pattern="\d{12}" value="{{ form.student_id or '' }}"
-                 placeholder="例如 202501020003" required autofocus>
+                 placeholder="例如 202501020003"
+                 {% if field_errors and field_errors.get('student_id') %}aria-invalid="true" aria-describedby="err-reg-sid"{% endif %}
+                 required autofocus>
+          {% if field_errors and field_errors.get('student_id') %}
+          <span class="field-error" id="err-reg-sid" role="alert">{{ field_errors.student_id }}</span>
+          {% endif %}
         </label>
         <label class="field">
           <span class="field-label">真实姓名 <em>须与名册一致</em></span>
-          <input class="input" type="text" name="real_name" value="{{ form.real_name or '' }}"
-                 placeholder="请输入真实姓名" required>
+          <input class="input{% if field_errors and field_errors.get('real_name') %} is-invalid{% endif %}"
+                 type="text" name="real_name" autocomplete="name" value="{{ form.real_name or '' }}"
+                 placeholder="请输入真实姓名"
+                 {% if field_errors and field_errors.get('real_name') %}aria-invalid="true" aria-describedby="err-reg-name"{% endif %}
+                 required>
+          {% if field_errors and field_errors.get('real_name') %}
+          <span class="field-error" id="err-reg-name" role="alert">{{ field_errors.real_name }}</span>
+          {% endif %}
         </label>
       </div>
 
       <label class="field">
         <span class="field-label">登录用户名 <em>至少 3 个字符</em></span>
-        <input class="input" type="text" name="username" minlength="3" value="{{ form.username or '' }}"
-               placeholder="例如 student3" required>
+        <input class="input{% if field_errors and field_errors.get('username') %} is-invalid{% endif %}"
+               type="text" name="username" autocomplete="username" minlength="3" value="{{ form.username or '' }}"
+               placeholder="例如 student3"
+               {% if field_errors and field_errors.get('username') %}aria-invalid="true" aria-describedby="err-reg-user"{% endif %}
+               required>
+        {% if field_errors and field_errors.get('username') %}
+        <span class="field-error" id="err-reg-user" role="alert">{{ field_errors.username }}</span>
+        {% endif %}
       </label>
 
       <div class="form-grid">
         <label class="field">
           <span class="field-label">登录密码 <em>至少 6 位</em></span>
-          <input class="input" type="password" name="password" minlength="6" placeholder="请设置密码" required>
+          <input class="input{% if field_errors and field_errors.get('password') %} is-invalid{% endif %}"
+                 type="password" name="password" autocomplete="new-password" minlength="6" placeholder="请设置密码"
+                 {% if field_errors and field_errors.get('password') %}aria-invalid="true" aria-describedby="err-reg-pwd"{% endif %}
+                 required>
+          {% if field_errors and field_errors.get('password') %}
+          <span class="field-error" id="err-reg-pwd" role="alert">{{ field_errors.password }}</span>
+          {% endif %}
         </label>
         <label class="field">
           <span class="field-label">确认密码</span>
-          <input class="input" type="password" name="confirm_password" minlength="6" placeholder="请再次输入密码" required>
+          <input class="input{% if field_errors and field_errors.get('confirm_password') %} is-invalid{% endif %}"
+                 type="password" name="confirm_password" autocomplete="new-password" minlength="6" placeholder="请再次输入密码"
+                 {% if field_errors and field_errors.get('confirm_password') %}aria-invalid="true" aria-describedby="err-reg-cpwd"{% endif %}
+                 required>
+          {% if field_errors and field_errors.get('confirm_password') %}
+          <span class="field-error" id="err-reg-cpwd" role="alert">{{ field_errors.confirm_password }}</span>
+          {% endif %}
         </label>
       </div>
 

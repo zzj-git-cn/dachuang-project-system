@@ -4,7 +4,13 @@
 {% set is_approved_stage = project.status in ('approved', 'in_progress', 'final_submitted', 'completed') %}
 
 {% block header_band %}
-<div class="page-hero" data-project-status="{{ project.status }}">
+<div class="page-hero"
+     data-project-status="{{ project.status }}"
+     data-budget-total="{{ budget.total | money }}"
+     data-budget-used="{{ budget.used | money }}"
+     data-budget-remaining="{{ budget.remaining | money }}"
+     data-budget-ratio="{{ budget.ratio }}"
+     data-project-batch="{{ project.batch_name }}">
   <div>
     <p class="crumb">
       <a href="{{ url_for('projects.project_list') }}">{{ '我的项目' if current_user.role == 'student' else '全部项目' }}</a>
@@ -68,10 +74,10 @@
 </section>
 
 <div class="view-tabs" role="tablist" aria-label="详情视图切换">
-  <button type="button" class="view-tab is-active" data-view-tab="all" role="tab">全部信息</button>
-  <button type="button" class="view-tab" data-view-tab="overview" role="tab">项目概览</button>
-  <button type="button" class="view-tab" data-view-tab="execution" role="tab">经费与进度 ({{ progress_list|length }})</button>
-  <button type="button" class="view-tab" data-view-tab="reviews" role="tab">评审与记录 ({{ reviews|length }})</button>
+  <button type="button" class="view-tab is-active" data-view-tab="all" role="tab" aria-selected="true" tabindex="0">全部信息</button>
+  <button type="button" class="view-tab" data-view-tab="overview" role="tab" aria-selected="false" tabindex="-1">项目概览</button>
+  <button type="button" class="view-tab" data-view-tab="execution" role="tab" aria-selected="false" tabindex="-1">经费与进度 ({{ progress_list|length }})</button>
+  <button type="button" class="view-tab" data-view-tab="reviews" role="tab" aria-selected="false" tabindex="-1">评审与记录 ({{ reviews|length }})</button>
 </div>
 
 <div class="layout-2col layout-2col--detail">
@@ -438,7 +444,7 @@
       <div class="divider"></div>
       <form method="post" action="{{ url_for('projects.invite_member', pid=project.id) }}" class="invite-form">
         <input class="input input-sm" type="text" name="student_id" maxlength="12" inputmode="numeric"
-               placeholder="输入队友 12 位学号" required>
+               aria-label="输入队友 12 位学号" placeholder="输入队友 12 位学号" required>
         <button class="btn btn-sm btn-primary" type="submit">邀请</button>
       </form>
       {% if pending_count %}
@@ -453,24 +459,42 @@
 {% block scripts %}
 <script>
 (function () {
-  var tabs = document.querySelectorAll('[data-view-tab]');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-view-tab]'));
   var sections = document.querySelectorAll('[data-section]');
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      var target = tab.dataset.viewTab;
-      tabs.forEach(function (t) { t.classList.toggle('is-active', t === tab); });
-      var shown = 0;
-      sections.forEach(function (sec) {
-        var hide = (target !== 'all' && sec.dataset.section !== target);
-        sec.hidden = hide;
-        if (!hide) {
-          sec.classList.remove('reveal', 'scroll-reveal', 'is-visible', 'reveal-panel');
-          void sec.offsetWidth;
-          sec.style.animationDelay = (shown * 55) + 'ms';
-          sec.classList.add('reveal-panel');
-          shown++;
-        }
-      });
+  function activateTab(tab) {
+    var target = tab.dataset.viewTab;
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+      t.tabIndex = active ? 0 : -1;
+    });
+    var shown = 0;
+    sections.forEach(function (sec) {
+      var hide = (target !== 'all' && sec.dataset.section !== target);
+      sec.hidden = hide;
+      if (!hide) {
+        sec.classList.remove('reveal', 'scroll-reveal', 'is-visible', 'reveal-panel');
+        void sec.offsetWidth;
+        sec.style.animationDelay = (shown * 55) + 'ms';
+        sec.classList.add('reveal-panel');
+        shown++;
+      }
+    });
+  }
+  tabs.forEach(function (tab, idx) {
+    tab.addEventListener('click', function () { activateTab(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight') { nextIdx = (idx + 1) % tabs.length; }
+      else if (e.key === 'ArrowLeft') { nextIdx = (idx - 1 + tabs.length) % tabs.length; }
+      else if (e.key === 'Home') { nextIdx = 0; }
+      else if (e.key === 'End') { nextIdx = tabs.length - 1; }
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        activateTab(tabs[nextIdx]);
+      }
     });
   });
 

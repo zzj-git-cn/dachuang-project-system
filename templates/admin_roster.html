@@ -56,7 +56,7 @@
       <h2 class="card-title">名册列表（显示 {{ summary.shown }} 条）</h2>
       <form method="get" action="{{ url_for('auth.admin_roster') }}" class="search-form">
         <input class="input input-sm" type="text" name="q" value="{{ keyword }}"
-               placeholder="搜索学号 / 姓名 / 学院">
+               aria-label="搜索学号、姓名或学院" placeholder="搜索学号 / 姓名 / 学院">
         <button class="btn btn-sm btn-outline" type="submit">搜索</button>
         {% if keyword %}<a class="btn btn-sm btn-ghost" href="{{ url_for('auth.admin_roster') }}">重置</a>{% endif %}
       </form>

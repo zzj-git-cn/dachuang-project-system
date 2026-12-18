@@ -13,6 +13,11 @@
       data-uid="{{ current_user.id }}"
       data-uname="{{ current_user.real_name }}"
       data-login-seq="{{ session.get('login_seq', 'seed') }}"
+      {% if active_batch_meta %}
+      data-batch-name="{{ active_batch_meta.name }}"
+      data-batch-end="{{ active_batch_meta.end_date }}"
+      data-batch-cap="{{ active_batch_meta.max_budget | money }}"
+      {% endif %}
       {% endif %}>
 
 <div class="route-progress" id="route-progress" aria-hidden="true"></div>
@@ -83,7 +88,7 @@
         {% elif current_user.role == 'teacher' and request.endpoint != 'workflow.review_list' %}
         <a class="pill-cta" href="{{ url_for('workflow.review_list') }}">待评项目</a>
         {% elif current_user.role == 'admin' and request.endpoint != 'workflow.analytics' %}
-        <a class="pill-cta" href="{{ url_for('workflow.analytics') }}">数据总览</a>
+        <a class="pill-cta" href="{{ url_for('projects.project_list', status='pending_approval') }}">待终审项目</a>
         {% endif %}
 
         <button type="button" class="pill-help-btn" id="btn-page-help" title="查看当前页面功能引导">
@@ -121,9 +126,13 @@
 
   {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
-  <div class="flash-toast-host" id="flash-toast-host" role="status" aria-live="polite">
+  <div class="flash-toast-host" id="flash-toast-host" aria-live="polite">
     {% for category, message in messages %}
-    <div class="flash flash--{{ category }}" data-toast-cat="{{ category }}">
+    {% set is_sticky = category == 'success-sticky' %}
+    {% set css_cat = 'success' if is_sticky else category %}
+    <div class="flash flash--{{ css_cat }}" data-toast-cat="{{ css_cat }}"
+         {% if is_sticky %}data-toast-sticky="1"{% endif %}
+         role="{{ 'alert' if css_cat == 'error' else 'status' }}">
       <span>{{ message }}</span>
       <button type="button" class="flash-close" aria-label="关闭提示">×</button>
     </div>
@@ -145,7 +154,9 @@
     {% if messages %}
     <div class="flash-stack">
       {% for category, message in messages %}
-      <div class="flash flash--{{ category }}">
+      {% set css_cat = 'success' if category == 'success-sticky' else category %}
+      <div class="flash flash--{{ css_cat }}" role="{{ 'alert' if css_cat == 'error' else 'status' }}"
+           aria-live="{{ 'assertive' if css_cat == 'error' else 'polite' }}">
         <span>{{ message }}</span>
         <button type="button" class="flash-close" aria-label="关闭提示">×</button>
       </div>
@@ -181,7 +192,7 @@
     onScroll();
   }
 
-  /* 2) Toast 关闭与 success 自动柔和淡出 */
+  /* 2) Toast 关闭与普通 success 自动柔和淡出（常驻型提示须手动关闭） */
   document.querySelectorAll('.flash').forEach(function (el) {
     var dismiss = function () {
       el.classList.add('is-leaving');
@@ -189,7 +200,7 @@
     };
     var btn = el.querySelector('.flash-close');
     if (btn) { btn.addEventListener('click', dismiss); }
-    if (el.dataset.toastCat === 'success') {
+    if (el.dataset.toastCat === 'success' && el.dataset.toastSticky !== '1') {
       setTimeout(dismiss, 3600);
     }
   });

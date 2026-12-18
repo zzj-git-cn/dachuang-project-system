@@ -28,16 +28,28 @@
       <p class="auth-main-sub">请使用学生实名账号或教职工账号进入工作台</p>
     </div>
 
-    <form method="post" action="{{ url_for('auth.login') }}" class="form" autocomplete="off">
+    <form method="post" action="{{ url_for('auth.login') }}" class="form">
       <label class="field">
         <span class="field-label">用户名</span>
-        <input class="input" type="text" name="username" id="username"
-               value="{{ username or '' }}" placeholder="请输入用户名" required autofocus>
+        <input class="input{% if field_errors and field_errors.get('username') %} is-invalid{% endif %}"
+               type="text" name="username" id="username" autocomplete="username"
+               value="{{ username or '' }}" placeholder="请输入用户名（如 student1）"
+               {% if field_errors and field_errors.get('username') %}aria-invalid="true" aria-describedby="err-username"{% endif %}
+               required autofocus>
+        {% if field_errors and field_errors.get('username') %}
+        <span class="field-error" id="err-username" role="alert">{{ field_errors.username }}</span>
+        {% endif %}
       </label>
       <label class="field">
         <span class="field-label">密码</span>
-        <input class="input" type="password" name="password" id="password"
-               placeholder="请输入登录密码" required>
+        <input class="input{% if field_errors and field_errors.get('password') %} is-invalid{% endif %}"
+               type="password" name="password" id="password" autocomplete="current-password"
+               placeholder="请输入登录密码"
+               {% if field_errors and field_errors.get('password') %}aria-invalid="true" aria-describedby="err-password"{% endif %}
+               required>
+        {% if field_errors and field_errors.get('password') %}
+        <span class="field-error" id="err-password" role="alert">{{ field_errors.password }}</span>
+        {% endif %}
       </label>
       <button class="btn btn-primary btn-lg btn-block" type="submit">进入工作台</button>
     </form>
@@ -47,10 +59,11 @@
       <button class="link-btn" type="button" data-open-modal="forgot-modal">忘记密码？</button>
     </div>
 
+    {% if show_demo %}
     <div class="quick-login">
       <div class="quick-title">
         <span>演示账号一键体验</span>
-        <span class="muted">点击自动填入</span>
+        <span class="muted">DACHUANG_DEMO 模式</span>
       </div>
       <div class="quick-btns">
         <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">学生负责人 student1</button>
@@ -59,6 +72,7 @@
         <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">系统管理员 admin</button>
       </div>
     </div>
+    {% endif %}
   </section>
 </div>
 
@@ -103,6 +117,7 @@
     if (event.key === 'Escape' && modal && !modal.hidden) { modal.hidden = true; }
   });
 
+  {% if show_demo %}
   document.querySelectorAll('[data-fill-user]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       userInput.value = btn.dataset.fillUser;
@@ -110,6 +125,7 @@
       passInput.focus();
     });
   });
+  {% endif %}
 })();
 </script>
 {% endblock %}

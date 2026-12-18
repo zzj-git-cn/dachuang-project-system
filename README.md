@@ -2,22 +2,30 @@
 
 > 广州城市理工学院 · 计算机工程学院 · 软件工程实践 第 7 组课程项目
 
-面向高校“大学生创新创业训练计划”的全流程协作管理系统，覆盖**学生实名注册与立项申报 → 组队邀请 → 指导教师评审 → 学院立项终审 → 过程台账（进度 / 经费防超支）→ 结题验收归档**全链路，内置 **AI 申报体检与政策答疑（三级降级）**、**GCU Aura 离线视觉体系**与**智能页面识别聚光灯导览系统**。
+面向高校“大学生创新创业训练计划”的全流程多端线上协作管理系统，覆盖**学生实名注册与立项申报 → 组队邀请 → 指导教师评审 → 学院立项终审 → 过程台账（进度 / 经费防超支）→ 结题验收归档**全链路，内置 **AI 申报体检与政策答疑（Okapi BM25 轻量 RAG 锚定 + 三级降级 + 置信度门控选择性拒答）**、**GCU Aura 广城理紫视觉体系**与**规则感知聚光灯导览引擎**。
+
+全站静态资源 100% 自托管、零外部 CDN 依赖，既支持校园内网独立部署供学生、导师、管理员三端协同，也支持答辩现场本地免外网稳定演示。
 
 ---
 
-## 技术栈
+## 技术栈与学术方法支撑
 
-| 层次   | 选型                                                                 |
-| ------ | -------------------------------------------------------------------- |
-| 语言   | Python 3.11                                                          |
-| Web    | Flask（Jinja2 模板 + Session 会话鉴权）                              |
-| 数据   | SQLite 3（`sqlite3` 标准库，11 张表 14 个索引，无需额外数据库服务）  |
-| 安全   | Werkzeug `generate_password_hash` 加盐哈希 + 角色/数据权限校验       |
-| 测试   | pytest（21 条自动化验收用例 `TC-01` ~ `TC-21`）                      |
-| AI     | 云端 OpenAI 兼容接口 → 本机 Ollama → 内置规则库（三级降级，仅 `urllib`） |
-| 前端   | 100% 离线原生 HTML / CSS / JavaScript + 内联 SVG（零外部 CDN/字体引用） |
-| 部署   | 支持本地直启与 Vercel Serverless（`wsgi.py` + `pyproject.toml`）     |
+| 层次   | 选型与方法依据                                                                 |
+| ------ | ------------------------------------------------------------------------------ |
+| 语言   | Python 3.11                                                                    |
+| Web    | Flask（Jinja2 模板 + Session 会话鉴权 + RBAC 角色访问控制）                    |
+| 数据   | SQLite 3（`sqlite3` 标准库，11 张表 14 个索引，零外部数据库服务依赖）          |
+| 安全   | Werkzeug `generate_password_hash` 加盐哈希 + 角色/数据权限校验 + `DACHUANG_DEMO` 演示开关 |
+| 测试   | pytest（21 条自动化验收用例 `TC-01` ~ `TC-21`，独立临时库运行）                |
+| AI     | 云端 OpenAI 兼容接口 → 本机/内网 Ollama → 内置 BM25+CharBigram 规则库（三级降级 + 轻量 RAG 锚定 + 置信度门控选择性拒答，仅用 `urllib`/`math` 标准库） |
+| 前端   | 静态资源全自托管原生 HTML / CSS / JavaScript + 内联 SVG（零外部 CDN/字体引用，满足 WCAG 2.1 AA 对比度与无障碍标准） |
+| 部署   | 支持本地/校园内网直启与 Vercel Serverless（`wsgi.py` + `pyproject.toml`）      |
+
+### 核心方法与权威期刊依据
+
+- **检索增强与防幻觉选择性拒答**：`ai_assistant.py` 采用 Okapi BM25 + 中文字符二元组混合检索（Robertson & Zaragoza, 2009），在大模型模式先召回 Top-3 校方政策条款作为事实锚定上下文（Li et al., *Computers & Education: AI*, 2025; Lee, *Education and Information Technologies*, 2025），并依据置信度门控阈值 τ 与 `[NEED_HUMAN]` 协议在知识边界外主动拒答转人工（Wen et al., *TACL*, 2025; Huang et al., *ACM TOIS*, 2025）。
+- **无障碍与可用性闭环治理**：前端依据 WCAG 2.1 AA 与 Nielsen 可用性启发式完成全站对比度提升（`--muted-2` ≥ 4.5:1）、Design Token 统一收敛、语义状态一致配色、字段级错误定位、`inert` 键盘焦点隔离与 ARIA 选项卡键盘导航（Vera-Amaro & Rojano-Cáceres, *Information and Software Technology*, 2025）。
+- **RBAC 权限与确定性状态机**：基于三角色访问控制模型（Sandhu et al., *IEEE Computer*, 1996）与确定性有限状态机，结合 `audit_logs` 全程留痕与 `used + remaining == budget_total` 经费不变量校验。
 
 ---
 
@@ -36,12 +44,11 @@ python app.py
 
 默认访问地址：<http://127.0.0.1:5000>
 
-> 数据库默认保存在 `data/dachuang.db`。如需指定其他路径，可设置环境变量 `DACHUANG_DB_PATH`：
->
-> ```bash
-> set DACHUANG_DB_PATH=D:\tmp\test.db    # Windows
-> export DACHUANG_DB_PATH=/tmp/test.db   # Linux / macOS
-> ```
+> 常用环境变量：
+> - `DACHUANG_DB_PATH`：自定义 SQLite 数据库路径（默认 `data/dachuang.db`）。
+> - `DACHUANG_SECRET_KEY`：生产/多实例部署会话签名密钥（未配置时本地自动使用进程级随机密钥）。
+> - `DACHUANG_DEMO`：登录页演示账号一键填入区开关（默认 `1` 便于课程演示，校内正式部署设为 `0` 即可隐藏）。
+> - `DACHUANG_DEBUG`：Flask 调试器开关（默认 `0` 关闭）。
 
 ### 运行自动化验收测试
 
@@ -55,16 +62,16 @@ python -m pytest -v tests/test_acceptance.py
 
 ## 演示账号
 
-| 用户名     | 密码       | 角色    | 说明                      |
-| ---------- | ---------- | ------- | ------------------------- |
+| 用户名     | 密码       | 角色    | 说明                        |
+| ---------- | ---------- | ------- | --------------------------- |
 | `student1` | `123456`   | student | 学生负责人，学号 202501020001 |
 | `student2` | `123456`   | student | 团队成员，学号 202501020002   |
-| `teacher1` | `123456`   | teacher | 指导教师                  |
-| `admin`    | `admin123` | admin   | 创新创业学院管理员        |
+| `teacher1` | `123456`   | teacher | 指导教师                    |
+| `admin`    | `admin123` | admin   | 创新创业学院管理员          |
 
-数据库中仅保存密码加盐哈希，登录页底部提供演示账号一键填入功能。
+数据库中仅保存密码加盐哈希；登录页在 `DACHUANG_DEMO=1` 时提供演示账号一键填入功能（设 `DACHUANG_DEMO=0` 即隐藏）。
 
-> 以上均为**课程演示账号**，密码固定且公开。系统默认只监听 `127.0.0.1:5000`，仅供本机演示与评审使用；如需部署到公网，请先修改全部账号密码、配置 `DACHUANG_SECRET_KEY` 环境变量并补充 CSRF 防护与登录限流。
+> 以上均为**课程演示账号**，默认监听 `127.0.0.1:5000`。正式校园内网或公网部署前请先修改全部账号密码、设置 `DACHUANG_DEMO=0` 与 `DACHUANG_SECRET_KEY`，并补充 CSRF 防护与登录限流。
 
 ---
 
@@ -72,19 +79,19 @@ python -m pytest -v tests/test_acceptance.py
 
 ```text
 dachuang_system/
-├── app.py                  # 应用工厂：蓝图装配、全局上下文、工作台与错误页
-├── auth.py                 # 认证与权限：登录 / 注册（名册核验）/ 改密 / 用户与名册管理
-├── projects.py             # 项目域：批次管理、立项申报、详情、组队邀请、撤回、通知中心
-├── workflow.py             # 流程域：导师评审、学院终审、进度经费、结题验收、数据看板与 CSV
-├── ai_assistant.py         # AI 域：三级降级调用器、申报体检、4 类政策答疑、系统配置
+├── app.py                  # 应用工厂：蓝图装配、全局上下文（含 DACHUANG_DEMO 与批次上下文）、工作台与错误页
+├── auth.py                 # 认证与权限：登录/注册（名册核验）/改密（字段级错误定位）/用户搜索与批量重置/名册导入
+├── projects.py             # 项目域：批次管理、立项申报、列表排序与分页、详情、组队邀请、撤回、通知中心
+├── workflow.py             # 流程域：导师评审、学院终审、进度经费、结题验收、五阶段管道数据看板与 CSV
+├── ai_assistant.py         # AI 域：Okapi BM25 轻量 RAG 检索、三级降级调用器、申报体检、选择性拒答转人工
 ├── db.py                   # 数据层：连接、11 张表、14 个索引、演示种子数据
 ├── wsgi.py                 # WSGI / Vercel Serverless 部署入口
 ├── pyproject.toml          # 项目元数据与 Vercel entrypoint 配置
 ├── requirements.txt        # 依赖清单
 ├── README.md               # 项目说明文档
 ├── static/
-│   ├── css/style.css       # GCU Aura 全站离线样式（紫晶悬浮胶囊顶栏、聚光灯导览等）
-│   ├── js/guide.js         # 智能页面识别 + 聚光灯分步导览引擎（覆盖 12 页 × 3 角色）
+│   ├── css/style.css       # GCU Aura 全自托管样式（Design Token 统一收敛、WCAG AA 对比度、管道看板与响应式）
+│   ├── js/guide.js         # 业务规则感知聚光灯导览引擎（inert 防穿透、指标舱避让、单击跳过）
 │   ├── img/gcu_logo.png    # 广州城市理工学院校徽资源
 │   └── templates/          # 标准申报书 .docx 模板（zipfile 手写 OOXML 生成）
 ├── templates/              # Jinja2 页面模板（base / login / dashboard / projects / workflow / ai / admin）
@@ -119,11 +126,11 @@ dachuang_system/
 ## 分阶段完成情况
 
 - **第 1 步（数据层与骨架）**：SQLite 11 表 14 索引、外键约束、演示种子数据与环境变量路径覆盖。
-- **第 2 步（认证与权限）**：`@login_required` / `@role_required`、12 位学号名册实名核验注册、强制改密、管理员用户重置与 CSV（UTF-8/GBK）批量导入名册。
-- **第 3 步（申报与组队）**：批次管理、`zipfile` 手写 OOXML `.docx` 模板下载、草稿/提交双通道、附件白名单（≤10MB）、五步流程条与站内学号组队邀请。
-- **第 4 步（AI 赋能）**：云端 API → 本机 Ollama → 内置规则库三级降级、`think` 标签剥离、6 维 0–100 分申报体检仪表盘、4 类政策 FAQ 与三路防胡说转人工。
-- **第 5 步（流程与看板）**：导师评审、学院立项终审、经费防超支台账、结题归档只读锁定、内联 SVG 数据看板、带 BOM 的 14 列 CSV 导出及三端无损撤回流程。
-- **第 6 步（UI 升级、交互导览与全量验收）**：
-  - 原创 **GCU Aura** 全站视觉系统（悬浮毛玻璃胶囊顶栏、深紫星芒主视觉舱、圆润指标舱与跨页渐进动效），100% 离线零外链。
-  - **智能页面识别 + 聚光灯交互导览**：自动识别全站 12 个页面与 3 种角色，支持新登录自动引导、跳过双选项、内嵌「填入示例并体检」互动试玩与防背景点击穿透。
-  - 21 条自动化验收测试（`TC-01` ~ `TC-21`）全部通过，并完成 Vercel Serverless 部署适配。
+- **第 2 步（认证与权限）**：`@login_required` / `@role_required`、12 位学号名册实名核验注册、强制改密、管理员用户搜索与批量重置密码（常驻结果提示）、CSV（UTF-8/GBK）批量导入名册。
+- **第 3 步（申报与组队）**：批次管理、`zipfile` 手写 OOXML `.docx` 模板下载、草稿/提交双通道、项目列表多维排序与分页、附件白名单（≤10MB）、五步流程条与站内学号组队邀请。
+- **第 4 步（AI 赋能与权威方法落地）**：Okapi BM25 + 字符二元组混合检索 + 轻量 RAG 上下文锚定 + 云端/Ollama/规则库三级降级、`think` 标签剥离、6 维 0–100 分申报体检仪表盘、4 类政策答疑（支持 `AbortController` 中止生成与清空确认）及置信度门控选择性拒答转人工。
+- **第 5 步（流程与看板）**：导师评审、学院立项终审、经费防超支台账、结题归档只读锁定、数据看板（数据截至时间、全校经费执行总进度条与距超支余量、五阶段横向管道轨道、内联 SVG 类别柱状图与 14 列 UTF-8 BOM CSV 导出）及三端无损撤回流程。
+- **第 6 步（GCU Aura 视觉、可用性与无障碍治理及全量验收）**：
+  - 全站静态资源 100% 自托管零外部 CDN 依赖，CSS 色值 100% 收敛至 `:root` Design Token，`--muted-2` 提深至 `#687082`（WCAG 2.1 AA ≥4.5:1），状态语义配色跨列表/看板严格一致；核心表单支持字段级错误定位与自动聚焦。
+  - **业务规则感知聚光灯导览**：自动识别全站 12 页 × 3 角色并注入实时批次截止日与预算余量提示，支持 `inert` 键盘防穿透、指标舱碰撞避让与单击直出跳过。
+  - 21 条自动化验收测试（`TC-01` ~ `TC-21`）全部通过，兼容本地/校园内网直启与 Vercel Serverless 部署。

@@ -149,10 +149,16 @@ def login():
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
+        field_errors: dict[str, str] = {}
 
-        if not username or not password:
+        if not username:
+            field_errors["username"] = "请输入用户名"
+        if not password:
+            field_errors["password"] = "请输入登录密码"
+
+        if field_errors:
             flash("请输入用户名和密码", "error")
-            return render_template("login.html", username=username), 400
+            return render_template("login.html", username=username, field_errors=field_errors), 400
 
         with _db() as conn:
             row = conn.execute(
@@ -161,7 +167,8 @@ def login():
 
         if row is None or not check_password_hash(row["password_hash"], password):
             flash("用户名或密码不正确", "error")
-            return render_template("login.html", username=username), 401
+            field_errors["password"] = "用户名或密码不正确，请检查后重试"
+            return render_template("login.html", username=username, field_errors=field_errors), 401
 
         session.clear()
         session["user_id"] = row["id"]
@@ -179,7 +186,7 @@ def login():
             return redirect(next_url)
         return redirect(url_for("index"))
 
-    return render_template("login.html", username="")
+    return render_template("login.html", username="", field_errors={})
 
 
 @auth_bp.route("/logout")
@@ -208,18 +215,25 @@ def register():
         form.update(student_id=student_id, real_name=real_name, username=username)
 
         error = None
+        field_errors: dict[str, str] = {}
         if not STUDENT_ID_PATTERN.match(student_id):
             error = "学号格式不正确，应为 12 位纯数字"
+            field_errors["student_id"] = error
         elif not real_name:
             error = "请填写真实姓名"
+            field_errors["real_name"] = error
         elif not username:
             error = "请填写用户名"
+            field_errors["username"] = error
         elif len(username) < 3:
             error = "用户名至少 3 个字符"
+            field_errors["username"] = error
         elif len(password) < MIN_PASSWORD_LENGTH:
             error = f"密码至少 {MIN_PASSWORD_LENGTH} 位"
+            field_errors["password"] = error
         elif password != confirm_password:
             error = "两次输入的密码不一致"
+            field_errors["confirm_password"] = error
 
         if error is None:
             with _db() as conn:
@@ -230,14 +244,18 @@ def register():
 
                 if roster is None or roster["real_name"].strip() != real_name:
                     error = ROSTER_MISMATCH_MESSAGE
+                    field_errors["student_id"] = error
+                    field_errors["real_name"] = "请核对与在册名册一致的姓名"
                 elif conn.execute(
                     "SELECT 1 FROM users WHERE student_id = ?", (student_id,)
                 ).fetchone():
                     error = "该学号已注册，请直接登录或联系管理员重置密码"
+                    field_errors["student_id"] = error
                 elif conn.execute(
                     "SELECT 1 FROM users WHERE username = ?", (username,)
                 ).fetchone():
                     error = "用户名已被占用，请更换"
+                    field_errors["username"] = error
                 else:
                     cursor = conn.execute(
                         """
@@ -267,9 +285,9 @@ def register():
                 return redirect(url_for("auth.login"))
 
         flash(error, "error")
-        return render_template("register.html", form=form), 400
+        return render_template("register.html", form=form, field_errors=field_errors), 400
 
-    return render_template("register.html", form=form)
+    return render_template("register.html", form=form, field_errors={})
 
 
 # ---------------------------------------------------------------- 修改密码 --
@@ -284,14 +302,19 @@ def change_password():
         confirm_password = request.form.get("confirm_password") or ""
 
         error = None
+        field_errors: dict[str, str] = {}
         if not old_password:
             error = "请输入原密码"
+            field_errors["old_password"] = error
         elif len(new_password) < MIN_PASSWORD_LENGTH:
             error = f"新密码至少 {MIN_PASSWORD_LENGTH} 位"
+            field_errors["new_password"] = error
         elif new_password != confirm_password:
             error = "两次输入的新密码不一致"
+            field_errors["confirm_password"] = error
         elif new_password == old_password:
             error = "新密码不能与原密码相同"
+            field_errors["new_password"] = error
 
         if error is None:
             with _db() as conn:
@@ -302,6 +325,7 @@ def change_password():
 
                 if row is None or not check_password_hash(row["password_hash"], old_password):
                     error = "原密码不正确"
+                    field_errors["old_password"] = error
                 else:
                     conn.execute(
                         "UPDATE users SET password_hash = ? WHERE id = ?",
@@ -318,9 +342,9 @@ def change_password():
                 return redirect(url_for("index"))
 
         flash(error, "error")
-        return render_template("change_password.html"), 400
+        return render_template("change_password.html", field_errors=field_errors), 400
 
-    return render_template("change_password.html")
+    return render_template("change_password.html", field_errors={})
 
 
 # ------------------------------------------------------------ 管理员：用户 --
@@ -329,8 +353,11 @@ def change_password():
 @auth_bp.route("/admin/users")
 @role_required("admin")
 def admin_users():
+    keyword = (request.args.get("q") or "").strip()
+    role_filter = (request.args.get("role") or "").strip()
+
     with _db() as conn:
-        users = [
+        all_rows = [
             dict(row)
             for row in conn.execute(
                 """
@@ -341,14 +368,35 @@ def admin_users():
                 """
             ).fetchall()
         ]
-        summary = {
-            "total": len(users),
-            "student": sum(1 for u in users if u["role"] == "student"),
-            "teacher": sum(1 for u in users if u["role"] == "teacher"),
-            "admin": sum(1 for u in users if u["role"] == "admin"),
-        }
 
-    return render_template("admin_users.html", users=users, summary=summary)
+    users = all_rows
+    if role_filter in ROLE_LABELS:
+        users = [u for u in users if u["role"] == role_filter]
+    if keyword:
+        kw = keyword.lower()
+        users = [
+            u for u in users
+            if kw in (u["username"] or "").lower()
+            or kw in (u["real_name"] or "").lower()
+            or kw in (u["student_id"] or "").lower()
+            or kw in (u["college"] or "").lower()
+        ]
+
+    summary = {
+        "total": len(all_rows),
+        "shown": len(users),
+        "student": sum(1 for u in all_rows if u["role"] == "student"),
+        "teacher": sum(1 for u in all_rows if u["role"] == "teacher"),
+        "admin": sum(1 for u in all_rows if u["role"] == "admin"),
+    }
+
+    return render_template(
+        "admin_users.html",
+        users=users,
+        summary=summary,
+        keyword=keyword,
+        role_filter=role_filter,
+    )
 
 
 @auth_bp.route("/admin/users/<int:uid>/reset-password", methods=["POST"])
@@ -364,6 +412,7 @@ def reset_password(uid: int):
             return redirect(url_for("auth.admin_users"))
 
         new_password = _password_of_reset(target["student_id"])
+        rule_hint = "学号后 6 位" if target["student_id"] else f"默认密码 {DEFAULT_RESET_PASSWORD}"
         conn.execute(
             "UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
             (generate_password_hash(new_password), uid),
@@ -372,11 +421,58 @@ def reset_password(uid: int):
             conn,
             uid,
             "密码已被管理员重置",
-            "您的登录密码已由管理员重置为学号后 6 位，请尽快登录并修改密码。",
+            f"您的登录密码已由管理员重置为{rule_hint}，请尽快登录并修改密码。",
         )
         target_name = target["real_name"]
 
-    flash(f"已重置「{target_name}」的密码为学号后 6 位，并推送站内通知", "success")
+    flash(
+        f"已重置「{target_name}」的密码为{rule_hint}，并推送站内通知（请告知该用户登录后及时修改）",
+        "success-sticky",
+    )
+    return redirect(url_for("auth.admin_users"))
+
+
+@auth_bp.route("/admin/users/batch-reset-password", methods=["POST"])
+@role_required("admin")
+def batch_reset_password():
+    """批量重置选中用户的密码，常驻提示结果便于管理员核对转述。"""
+    raw_ids = request.form.getlist("user_ids")
+    target_ids = sorted({int(val) for val in raw_ids if str(val).isdigit()})
+    if not target_ids:
+        flash("请先勾选至少一位需要重置密码的用户", "warning")
+        return redirect(url_for("auth.admin_users"))
+
+    placeholders = ",".join("?" for _ in target_ids)
+    names: list[str] = []
+    with _db() as conn:
+        rows = conn.execute(
+            f"SELECT id, real_name, student_id FROM users WHERE id IN ({placeholders})",
+            target_ids,
+        ).fetchall()
+        for target in rows:
+            new_password = _password_of_reset(target["student_id"])
+            rule_hint = "学号后 6 位" if target["student_id"] else f"默认密码 {DEFAULT_RESET_PASSWORD}"
+            conn.execute(
+                "UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
+                (generate_password_hash(new_password), target["id"]),
+            )
+            _notify(
+                conn,
+                target["id"],
+                "密码已被管理员重置",
+                f"您的登录密码已由管理员重置为{rule_hint}，请尽快登录并修改密码。",
+            )
+            names.append(target["real_name"])
+
+    if not names:
+        flash("未找到可重置的有效账号", "error")
+        return redirect(url_for("auth.admin_users"))
+
+    preview = "、".join(names[:4]) + (f" 等 {len(names)} 人" if len(names) > 4 else "")
+    flash(
+        f"已批量重置 {len(names)} 个账号密码（{preview}）：学生为学号后 6 位，教职工为 {DEFAULT_RESET_PASSWORD}，已全部推送站内通知。",
+        "success-sticky",
+    )
     return redirect(url_for("auth.admin_users"))
 
 

@@ -6,6 +6,10 @@
   <div>
     <h1 class="page-title">数据看板</h1>
     <p class="page-sub">全校创新创业训练计划立项进度、类别分布与经费执行情况汇总</p>
+    <div class="title-meta">
+      <span class="tag">数据截至 {{ generated_at }}</span>
+      <span class="tag tag--purple">立项率 {{ kpi.approve_rate }}%</span>
+    </div>
   </div>
   <a class="btn btn-primary" href="{{ url_for('workflow.export_csv') }}">导出统计报表 (.csv)</a>
 </div>
@@ -57,8 +61,28 @@
   </article>
 </section>
 
-<div class="layout-2col layout-2col--even">
-  <section class="card card--stretch">
+<section class="card budget-banner" aria-label="全校经费执行总览">
+  <div class="budget-banner-head">
+    <div>
+      <h2 class="card-title">全校立项经费执行进度</h2>
+      <p class="muted small">已立项项目（含进行中、结题待验收与已结题）的汇总支出与防超支余量</p>
+    </div>
+    <div class="budget-banner-figures">
+      <span>已用 <strong>{{ kpi.used | money }}</strong> / 批准总预算 <strong>{{ kpi.budget | money }}</strong></span>
+      <span class="tag {{ 'tag--warn' if kpi.execution_rate >= 80 else 'tag--purple' }}">
+        执行率 {{ kpi.execution_rate }}% · 距超支余量 {{ kpi.remaining | money }}
+      </span>
+    </div>
+  </div>
+  <div class="progress progress--lg" role="progressbar"
+       aria-valuenow="{{ kpi.execution_rate }}" aria-valuemin="0" aria-valuemax="100"
+       aria-label="全校经费总体执行率 {{ kpi.execution_rate }}%">
+    <span style="width: {{ [kpi.execution_rate, 100] | min }}%" class="{{ 'is-warn' if kpi.execution_rate >= 80 }}"></span>
+  </div>
+</section>
+
+<div class="layout-2col layout-2col--even layout-2col--analytics">
+  <section class="card">
     <div class="card-head">
       <h2 class="card-title">按项目类别分布</h2>
       <span class="muted small">单位：项</span>
@@ -84,24 +108,35 @@
     </div>
   </section>
 
-  <section class="card card--stretch">
+  <section class="card">
     <div class="card-head">
-      <h2 class="card-title">按当前状态分布</h2>
-      <span class="muted small">按占总项目比例绘制</span>
+      <h2 class="card-title">全周期阶段管道分布</h2>
+      <span class="muted small">状态语义色与项目列表严格一致</span>
     </div>
-    <div class="chart-card-body">
-      <svg class="chart" viewBox="0 0 {{ status_chart.width }} {{ status_chart.height }}" role="img"
-           aria-label="按项目状态的项目数量条形图">
-        {% for item in status_chart['items'] %}
-        <text x="0" y="{{ item.y + 14 }}" class="chart-label-left">{{ item.label }}</text>
-        <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ status_chart.usable }}"
-              height="{{ item.row_h }}" rx="4" class="chart-track"/>
-        <rect x="{{ status_chart.label_w }}" y="{{ item.y }}" width="{{ item.w }}"
-              height="{{ item.row_h }}" rx="4" class="chart-bar" style="fill: {{ item.fill }};"/>
-        <text x="{{ status_chart.label_w + status_chart.usable + 10 }}" y="{{ item.y + 14 }}"
-              class="chart-value-left">{{ item.value }} ({{ item.pct }}%)</text>
-        {% endfor %}
-      </svg>
+    <ol class="pipeline-track" aria-label="项目五阶段管道分布">
+      {% for st in status_pipeline %}
+      <li class="pipeline-node">
+        <a class="pipeline-card" href="{{ st.href }}">
+          <div class="pipeline-node-top">
+            <span class="pipeline-dot" style="background: {{ st.fill }};"></span>
+            <span class="pipeline-label">{{ st.label }}</span>
+          </div>
+          <strong class="pipeline-count">{{ st.count }}</strong>
+          <div class="pipeline-bar" aria-hidden="true">
+            <span style="width: {{ st.pct }}%; background: {{ st.fill }};"></span>
+          </div>
+          <span class="pipeline-meta">{{ st.pct }}% · {{ st.detail }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="pipeline-exceptions">
+      <span class="muted small">退回 / 终止分支：</span>
+      {% for ex in status_exceptions %}
+      <a class="status status-{{ ex.status }}" href="{{ ex.href }}">
+        {{ ex.label }} {{ ex.count }}（{{ ex.pct }}%）
+      </a>
+      {% endfor %}
     </div>
   </section>
 </div>
