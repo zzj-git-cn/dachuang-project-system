@@ -198,13 +198,35 @@ def test_tc02_multi_role_login_and_password_lifecycle(app):
 
     admin = client_as(app, "admin", "admin123")
     uid = rows(app, "SELECT id FROM users WHERE username = 'student1'")[0]["id"]
+    uid2 = rows(app, "SELECT id FROM users WHERE username = 'student2'")[0]["id"]
     resp = admin.post(f"/admin/users/{uid}/reset-password", follow_redirects=True)
-    assert "已重置" in resp.get_data(as_text=True)
+    reset_page = resp.get_data(as_text=True)
+    assert "已重置" in reset_page and 'data-toast-sticky="1"' in reset_page
+    assert login(app.test_client(), "student1", "NewPass2026").status_code == 401, "重置后旧密码应失效"
 
     reset_client = app.test_client()
     assert login(reset_client, "student1", "020001").status_code == 302, "重置为学号后 6 位"
     home = reset_client.get("/").get_data(as_text=True)
     assert "当前仍在使用初始密码" in home, "强制改密横幅应出现"
+
+    # 改密后强制改密黄色横幅应消失
+    resp = reset_client.post(
+        "/change-password",
+        data={"old_password": "020001", "new_password": "AfterReset99", "confirm_password": "AfterReset99"},
+        follow_redirects=True,
+    )
+    assert "密码修改成功" in resp.get_data(as_text=True)
+    assert "当前仍在使用初始密码" not in reset_client.get("/").get_data(as_text=True)
+
+    # 批量重置密码 + 常驻结果提示条
+    batch_resp = admin.post(
+        "/admin/users/batch-reset-password",
+        data={"user_ids": [str(uid), str(uid2)]},
+        follow_redirects=True,
+    )
+    batch_html = batch_resp.get_data(as_text=True)
+    assert "已批量重置 2 个账号密码" in batch_html and 'data-toast-sticky="1"' in batch_html
+    assert login(app.test_client(), "student2", "020002").status_code == 302
 
     login_page = app.test_client().get("/login").get_data(as_text=True)
     assert "忘记密码" in login_page and "020-88886666" in login_page
@@ -236,6 +258,23 @@ def test_tc03_batch_management_and_roster_import(app):
     assert "新增 1 条" in resp.get_data(as_text=True)
     assert scalar(app, "SELECT COUNT(*) FROM student_roster WHERE student_id = '202501020030'") == 1
 
+    # UTF-8-SIG 编码批量导入：同时覆盖新增 1 + 更新 1 + 跳过 1 无效行
+    utf8_csv = (
+        "student_id,real_name,college\n"
+        "202501020032,导入丙,经济学院\n"
+        "202501020030,导入甲改,大数据学院\n"
+        "bad_id,无效行,未知学院\n"
+    ).encode("utf-8-sig")
+    resp = admin.post(
+        "/admin/roster",
+        data={"action": "import", "csv_file": (io.BytesIO(utf8_csv), "roster_utf8.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    utf8_html = resp.get_data(as_text=True)
+    assert "新增 1 条，更新 1 条，跳过 1 条" in utf8_html
+    assert scalar(app, "SELECT college FROM student_roster WHERE student_id = '202501020030'") == "大数据学院"
+
     resp = admin.post(
         "/admin/roster",
         data={"action": "add", "student_id": "202501020031", "real_name": "手动乙", "college": "管理学院"},
@@ -259,14 +298,21 @@ def test_tc04_docx_template_and_project_submission(app):
         assert {"[Content_Types].xml", "_rels/.rels", "word/document.xml"} <= names
         assert "项目基本信息" in zf.read("word/document.xml").decode("utf-8")
 
+    t0 = time.perf_counter()
     pid = create_project(stu, app, attachment=(io.BytesIO(PDF_BYTES), "申报书.pdf"))
+    list_html = stu.get("/projects").get_data(as_text=True)
+    assert (time.perf_counter() - t0) <= 2.0
+    assert PROJECT_TITLE in list_html
+
     project = rows(app, "SELECT * FROM projects WHERE id = ?", (pid,))[0]
     assert project["status"] == "pending_review"
     assert project["attachment_path"].startswith("uploads/")
     assert os.path.exists(
         os.path.join(app.config["UPLOAD_DIR"], os.path.basename(project["attachment_path"]))
     )
-    assert stu.get(f"/projects/{pid}/attachment").data == PDF_BYTES
+    dl = stu.get(f"/projects/{pid}/attachment")
+    assert dl.status_code == 200 and dl.data == PDF_BYTES
+    assert "attachment" in dl.headers.get("Content-Disposition", "")
     assert scalar(app, "SELECT COUNT(*) FROM audit_logs WHERE project_id = ?", (pid,)) >= 2
 
     detail = stu.get(f"/projects/{pid}").get_data(as_text=True)
@@ -303,6 +349,25 @@ def test_tc05_team_invitation_and_member_limit(app):
     )
     assert feedback, "负责人应收到组队结果反馈通知"
     assert "已同意加入" in feedback[0]["content"]
+
+    # 自邀与重复邀请均应被拦截
+    self_resp = stu.post(f"/projects/{pid}/invite", data={"student_id": "202501020001"}, follow_redirects=True)
+    assert "已在项目团队" in self_resp.get_data(as_text=True) or "不能邀请自己" in self_resp.get_data(as_text=True)
+    dup_resp = stu.post(f"/projects/{pid}/invite", data={"student_id": "202501020002"}, follow_redirects=True)
+    assert "已在" in dup_resp.get_data(as_text=True) or "邀请" in dup_resp.get_data(as_text=True)
+
+    # 拒绝邀请分支验证（不占 5 人名额且通知负责人）
+    register(app.test_client(), "202501020003", "王梓聪", "tc05_decline")
+    stu.post(f"/projects/{pid}/invite", data={"student_id": "202501020003"}, follow_redirects=True)
+    decl_row = rows(
+        app, "SELECT id FROM project_members WHERE project_id = ? AND student_id = '202501020003'", (pid,)
+    )[0]
+    client_as(app, "tc05_decline", "abc123").post(
+        f"/invitations/{decl_row['id']}/respond", data={"action": "reject"}, follow_redirects=True
+    )
+    assert rows(app, "SELECT invite_status FROM project_members WHERE id = ?", (decl_row["id"],))[0][
+        "invite_status"
+    ] == "declined"
 
     for sid, name, username in (
         ("202501020004", "蔡坤", "tc05a"), ("202501020005", "肖锴峰", "tc05b"),
@@ -481,6 +546,21 @@ def test_tc10_admin_approval_steps_and_timeline(app):
     log_actions = {r["action"] for r in rows(app, "SELECT action FROM audit_logs WHERE project_id = ?", (pid,))}
     assert "创建项目" in log_actions and any(a.startswith("导师评审") for a in log_actions)
     assert any(a.startswith("管理员终审") for a in log_actions)
+    leader_id = rows(app, "SELECT leader_id FROM projects WHERE id = ?", (pid,))[0]["leader_id"]
+    assert scalar(
+        app, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = '立项审批结果已出'", (leader_id,)
+    ) >= 1
+
+    # 同时验证「不予立项」审批分支
+    pid2 = create_project(stu, app, title="测试不予立项分支项目")
+    review(client_as(app, "teacher1"), pid2)
+    rej = admin.post(
+        f"/projects/{pid2}/approve",
+        data={"decision": "reject", "note": "预算依据不够充分"},
+        follow_redirects=True,
+    )
+    assert "审批完成" in rej.get_data(as_text=True)
+    assert rows(app, "SELECT status FROM projects WHERE id = ?", (pid2,))[0]["status"] == "rejected"
 
 
 # ================================================================== TC-11 ==
@@ -636,6 +716,20 @@ def test_tc14_illegal_attachment_and_size_limit(app):
     assert len(os.listdir(app.config["UPLOAD_DIR"])) == before, "非法附件不得写入 uploads/"
     assert app.config["MAX_CONTENT_LENGTH"] == 10 * 1024 * 1024
 
+    # 超过 10MB 大小上限应被拦截且 uploads/ 零增长
+    oversized = b"%PDF-1.4\n" + (b"0" * (10 * 1024 * 1024 + 256))
+    resp_big = stu.post(
+        "/projects/new",
+        data={
+            "action": "submit", "batch_id": str(active_batch(app)["id"]), "title": PROJECT_TITLE,
+            "category": "创新训练项目", "summary": SUMMARY, "budget_total": "5000",
+            "attachment": (io.BytesIO(oversized), "too_large.pdf"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert resp_big.status_code in (400, 413)
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == before
+
 
 # ================================================================== TC-15 ==
 
@@ -685,6 +779,14 @@ def test_tc16_three_tier_fallback_and_think_stripping(app):
     resp = stu.post("/api/ai/qa", json={"question": "经费预算表怎么填？", "category": "budget"})
     data = resp.get_json()
     assert resp.status_code == 200 and data["mode"] == "local" and data["fallback_notice"]
+
+    # 未配置任何 Key / Ollama 时同样零 500 优雅降级
+    set_setting(app, "ai_api_base", "")
+    set_setting(app, "ai_api_key", "")
+    set_setting(app, "ollama_base", "")
+    resp_empty = stu.post("/api/ai/qa", json={"question": "经费预算表怎么填？", "category": "budget"})
+    data_empty = resp_empty.get_json()
+    assert resp_empty.status_code == 200 and data_empty["mode"] == "local" and data_empty["fallback_notice"]
 
     opened, closed = "<" + "think" + ">", "<" + "/think" + ">"
     assert strip_reasoning(opened + "先算经费" + closed + "正式回答") == "正式回答"

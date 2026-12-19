@@ -204,8 +204,71 @@ DEFAULT_SETTINGS = [
     ("human_contact_office", "行政楼 305 室（工作日 9:00-17:00）"),
 ]
 
-AI_MODE_FALLBACK_MODEL = "deepseek-r1:8b"
+AI_MODE_FALLBACK_MODEL = "deepseek-r1:7b"
 _ollama_model_cache: str | None = None
+
+DEFAULT_UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+
+DEMO_PDF_SPECS = (
+    (
+        "demo_apply_pending.pdf",
+        [
+            "GCU Innovation & Entrepreneurship Project Proposal (Demo)",
+            "Project: Campus Second-Hand Book Circulation Platform (LLM)",
+            "Leader: 202501020001 | Category: Innovation Training | Budget: 4500 CNY",
+            "Status: Pending Review | Generated automatically by db.init_db().",
+        ],
+    ),
+    (
+        "demo_apply_approved.pdf",
+        [
+            "GCU Innovation & Entrepreneurship Project Proposal (Demo)",
+            "Project: Smart Greenhouse Monitoring & Early Warning System",
+            "Leader: 202501020002 | Category: Innovation Training | Budget: 6400 CNY",
+            "Status: Approved | Generated automatically by db.init_db().",
+        ],
+    ),
+)
+
+
+def _build_demo_pdf(lines: list[str]) -> bytes:
+    """生成规范的单页 PDF 1.4 演示申报书附件（零外部依赖，浏览器与 PDF 阅读器均可直接打开）。"""
+    esc = lambda s: s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    ops = ["BT", "/F1 13 Tf", "54 760 Td", "20 TL"]
+    for idx, line in enumerate(lines):
+        ops.append(f"({esc(line)}) Tj" if idx == 0 else f"T* ({esc(line)}) Tj")
+    ops.append("ET")
+    stream = "\n".join(ops).encode("latin-1")
+
+    objs = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        f"5 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("latin-1") + stream + b"\nendstream\nendobj\n",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objs:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("latin-1"))
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
+    out.extend(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1"))
+    return bytes(out)
+
+
+def ensure_demo_uploads(upload_dir: str | None = None) -> None:
+    """幂等补齐种子项目引用的示例 PDF 附件，防止冷启动或演示点击下载报文件缺失。"""
+    target_dir = upload_dir or DEFAULT_UPLOAD_DIR
+    os.makedirs(target_dir, exist_ok=True)
+    for filename, lines in DEMO_PDF_SPECS:
+        fp = os.path.join(target_dir, filename)
+        if not os.path.exists(fp):
+            with open(fp, "wb") as fh:
+                fh.write(_build_demo_pdf(lines))
 
 
 def detect_ollama_model() -> str:
@@ -297,6 +360,10 @@ def init_db(db_path: str | None = None) -> str:
         conn.commit()
     finally:
         conn.close()
+
+    # 仅在初始化默认演示库时自动补齐种子附件，避免测试临时库写入项目 uploads/
+    if db_path is None and not os.environ.get(DB_PATH_ENV):
+        ensure_demo_uploads()
 
     return path
 
