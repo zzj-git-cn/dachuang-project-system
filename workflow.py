@@ -44,6 +44,7 @@ from projects import (
     _upload_dir,
     _write_attachment,
     can_view_project,
+    evaluate_budget_health,
     is_project_member,
 )
 
@@ -763,6 +764,34 @@ def analytics():
             """
         ).fetchall()
 
+        active_monitor_rows = conn.execute(
+            """
+            SELECT p.id, p.title, p.status, p.budget_total,
+                   COALESCE((SELECT SUM(e.amount) FROM expenses e WHERE e.project_id = p.id), 0) AS used,
+                   (SELECT COUNT(*) FROM progress_logs g WHERE g.project_id = p.id) AS progress_count
+            FROM projects p
+            WHERE p.status IN ('approved', 'in_progress', 'final_submitted')
+            ORDER BY p.id DESC
+            """
+        ).fetchall()
+
+    budget_alerts = []
+    for row in active_monitor_rows:
+        total_b = float(row["budget_total"] or 0)
+        used_b = float(row["used"] or 0)
+        health = evaluate_budget_health(total_b, used_b, int(row["progress_count"] or 0), row["status"])
+        if health["is_alert"]:
+            budget_alerts.append(
+                {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "ratio": round(used_b / total_b * 100, 1) if total_b > 0 else 0.0,
+                    "label": health["label"],
+                    "tone": health["tone"],
+                    "detail": health["detail"],
+                }
+            )
+
     category_items = [
         {"label": row["category"], "value": row["c"], "tone": tone}
         for row, tone in zip(category_rows, ("#1d63d6", "#0d8b8b", "#b7791f"))
@@ -836,6 +865,7 @@ def analytics():
         status_pipeline=status_pipeline,
         status_exceptions=status_exceptions,
         colleges=colleges,
+        budget_alerts=budget_alerts,
         generated_at=_now(),
     )
 

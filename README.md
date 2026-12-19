@@ -21,11 +21,12 @@
 | 前端   | 静态资源全自托管原生 HTML / CSS / JavaScript + 内联 SVG（零外部 CDN/字体引用，满足 WCAG 2.1 AA 对比度与无障碍标准） |
 | 部署   | 支持本地/校园内网直启与 Vercel Serverless（`wsgi.py` + `pyproject.toml`）      |
 
-### 核心方法与权威期刊依据
+### 核心方法与权威期刊依据（7 篇大创主业务 + 3 篇 AI 辅助）
 
-- **检索增强与防幻觉选择性拒答**：`ai_assistant.py` 采用 Okapi BM25 + 中文字符二元组混合检索（Robertson & Zaragoza, 2009），在**调用大模型之前**先经置信度门控（τ=2.8）拦截知识边界外的无关提问直接转人工（Wen et al., *TACL*, 2025; Huang et al., *ACM TOIS*, 2025）；置信度达标后召回 Top-3 校方政策条款作为事实锚定上下文送入三级引擎（Li et al., *Computers & Education: AI*, 2025; Lee, *Education and Information Technologies*, 2025），并保留 `[NEED_HUMAN]` 协议二次兜底，知识库外冷门政策可通过人工受理反馈持续迭代（完善性维护）。
-- **无障碍与可用性闭环治理**：前端依据 WCAG 2.1 AA 与 Nielsen 可用性启发式完成全站对比度提升（`--muted-2` ≥ 4.5:1）、Design Token 统一收敛、语义状态一致配色、字段级错误定位、`inert` 键盘焦点隔离与 ARIA 选项卡键盘导航（Vera-Amaro & Rojano-Cáceres, *Information and Software Technology*, 2025）。
-- **RBAC 权限与确定性状态机**：基于三角色访问控制模型（Sandhu et al., *IEEE Computer*, 1996）与确定性有限状态机，结合 `audit_logs` 全程留痕与 `used + remaining == budget_total` 经费不变量校验。
+- **解析式量规驱动的 AI 申报书体检与本机开源隐私预审**：`ai_assistant.py` 融合解析式评分量规（立项背景、研究目标、技术方案、创新特色、预期成果 5 维覆盖度）与 6 项确定性规范，并将扣分项与缺失维度注入大模型 Prompt 生成针对性形成性修改建议（Dai et al., *Computers & Education: AI*, 2024），同时支持内网/本机开源 Ollama 私有化评分润色以保护未发表选题隐私（Song et al., *IEEE Trans. Learning Technologies*, 2024）。
+- **确定性五阶段状态机工作流、EVPM 经费健康度预警与教育数据看板**：`workflow.py` 与 `projects.py` 依据工作流控制模式实现五阶段状态流转、互斥审批、三角色无损撤回、结题双层不可变锁与 `audit_logs` 全程留痕（van der Aalst et al., *Distributed and Parallel Databases*, 2003）；结合挣值计划偏差监控思想维护 `used + remaining == budget_total` 恒等式并实时识别「高消耗低进度」与「临近超支」预警（Chen, Chen & Lin, *International Journal of Project Management*, 2016）；全校看板遵循「一屏感知」原则聚合 6 KPI、学院柱状图、经费预警与五阶段管道轨道（Schwendimann et al., *IEEE Trans. Learning Technologies*, 2017）。
+- **RBAC 权限控制与无障碍可用性治理**：基于三角色访问控制模型实现 403/401 隔离（Sandhu et al., *IEEE Computer*, 1996）；前端依据 WCAG 2.1 AA 与 Nielsen 可用性启发式完成全站对比度提升（`--muted-2` ≥ 4.5:1）、Design Token 统一收敛、字段级错误定位、`inert` 键盘焦点隔离与 ARIA 选项卡导航（Vera-Amaro & Rojano-Cáceres, *Information and Software Technology*, 2025）。
+- **辅助模块 — 政策答疑轻量 RAG 与前置置信度门控**：采用 Okapi BM25 + 中文字符二元组混合检索（Robertson & Zaragoza, *FnTIR*, 2009），调用大模型前经置信度门控（τ=2.8）拦截知识边界外提问直接转人工（Wen et al., *TACL*, 2025），达标后召回 Top-3 校规条款事实锚定并走三级降级（Li et al., *Computers & Education: AI*, 2025），知识库外冷门政策通过人工反馈持续完善性维护。
 
 ---
 
@@ -128,8 +129,8 @@ dachuang_system/
 - **第 1 步（数据层与骨架）**：SQLite 11 表 14 索引、外键约束、演示种子数据与环境变量路径覆盖。
 - **第 2 步（认证与权限）**：`@login_required` / `@role_required`、12 位学号名册实名核验注册、强制改密、管理员用户搜索与批量重置密码（常驻结果提示）、CSV（UTF-8/GBK）批量导入名册。
 - **第 3 步（申报与组队）**：批次管理、`zipfile` 手写 OOXML `.docx` 模板下载、草稿/提交双通道、项目列表多维排序与分页、附件白名单（≤10MB）、五步流程条与站内学号组队邀请。
-- **第 4 步（AI 赋能与权威方法落地）**：Okapi BM25 + 字符二元组混合检索 + 轻量 RAG 上下文锚定 + 云端/Ollama/规则库三级降级、`think` 标签剥离、6 维 0–100 分申报体检仪表盘、4 类政策答疑（支持 `AbortController` 中止生成与清空确认）及置信度门控选择性拒答转人工。
-- **第 5 步（流程与看板）**：导师评审、学院立项终审、经费防超支台账、结题归档只读锁定、数据看板（数据截至时间、全校经费执行总进度条与距超支余量、五阶段横向管道轨道、内联 SVG 类别柱状图与 14 列 UTF-8 BOM CSV 导出）及三端无损撤回流程。
+- **第 4 步（AI 赋能与权威方法落地）**：大创 5 维解析量规 + 6 项规范 0–100 分申报体检仪表盘（量规缺失项注入大模型形成性反馈）、Okapi BM25 + 字符二元组混合检索 + Top-3 轻量 RAG 锚定 + 云端/本机开源 Ollama/规则库三级降级、`think` 标签剥离、4 类政策答疑（`AbortController` 中止与清空确认）及前置置信度门控选择性拒答转人工。
+- **第 5 步（流程与看板）**：导师评审、学院立项终审、经费防超支台账与经费-进度健康度预警（正常 / 高消耗低进度 / 临近超支）、结题归档只读锁定、数据看板（数据截至时间、全校经费执行总进度条与预警汇总、五阶段横向管道轨道、内联 SVG 类别柱状图与 14 列 UTF-8 BOM CSV 导出）及三端无损撤回流程。
 - **第 6 步（GCU Aura 视觉、可用性与无障碍治理及全量验收）**：
   - 全站静态资源 100% 自托管零外部 CDN 依赖，CSS 色值 100% 收敛至 `:root` Design Token，`--muted-2` 提深至 `#687082`（WCAG 2.1 AA ≥4.5:1），状态语义配色跨列表/看板严格一致；核心表单支持字段级错误定位与自动聚焦。
   - **业务规则感知聚光灯导览**：自动识别全站 12 页 × 3 角色并注入实时批次截止日与预算余量提示，支持 `inert` 键盘防穿透、指标舱碰撞避让与单击直出跳过。

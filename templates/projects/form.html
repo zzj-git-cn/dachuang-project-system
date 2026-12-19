@@ -154,6 +154,14 @@
       </div>
     </div>
 
+    <div class="rubric-strip" id="rubric-strip" hidden>
+      <div class="rubric-strip-head">
+        <span>大创 5 维解析量规</span>
+        <strong id="rubric-coverage">0/5</strong>
+      </div>
+      <div class="rubric-pills" id="rubric-pills"></div>
+    </div>
+
     <ul class="check-list" id="check-list">
       <li class="check-item">
         <span class="check-dot"></span>
@@ -255,6 +263,27 @@
     var badge = $('ai-mode-badge');
     badge.textContent = data.mode_label || '内置智能引擎';
     badge.className = 'mode-badge mode-' + (data.mode || 'local');
+
+    var rubricStrip = $('rubric-strip');
+    var rubricPills = $('rubric-pills');
+    if (rubricStrip && rubricPills && data.rubric_dims && data.rubric_dims.length) {
+      rubricStrip.hidden = false;
+      $('rubric-coverage').textContent = '已覆盖 ' + (data.rubric_coverage || '');
+      rubricPills.innerHTML = '';
+      data.rubric_dims.forEach(function (dim) {
+        var span = document.createElement('span');
+        span.className = 'rubric-pill ' + (dim.covered ? 'rubric-pill--hit' : 'rubric-pill--miss');
+        span.textContent = (dim.covered ? '✓ ' : '○ ') + dim.label;
+        if (dim.hits && dim.hits.length) {
+          span.title = '命中关键词：' + dim.hits.join('、');
+        } else {
+          span.title = '简介尚未体现「' + dim.label + '」，建议补充';
+        }
+        rubricPills.appendChild(span);
+      });
+    } else if (rubricStrip) {
+      rubricStrip.hidden = true;
+    }
 
     var list = $('check-list');
     list.innerHTML = '';

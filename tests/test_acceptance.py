@@ -340,6 +340,8 @@ def test_tc06_ai_precheck_dashboard(app):
     assert data["ok"] and data["score"] >= 80
     assert all(item["status"] == "pass" for item in data["items"])
     assert len(data["items"]) == 6
+    assert len(data["rubric_dims"]) == 5 and all(d["covered"] for d in data["rubric_dims"])
+    assert data["rubric_coverage"] == "5/5"
 
     bad = {
         "title": "", "summary": "太短了不够五十个字", "category": "创新训练项目",
@@ -351,9 +353,10 @@ def test_tc06_ai_precheck_dashboard(app):
     assert {"title", "summary", "budget", "team"} <= fails
     assert data["score"] < 60
     assert data["advice"], "应给出改进建议"
+    assert any(not d["covered"] for d in data["rubric_dims"])
 
     page = stu.get("/projects/new").get_data(as_text=True)
-    assert "AI 申报体检" in page and "score-ring" in page and "check-list" in page
+    assert "AI 申报体检" in page and "score-ring" in page and "check-list" in page and "rubric-strip" in page
 
 
 # ================================================================== TC-07 ==
@@ -512,6 +515,19 @@ def test_tc11_progress_and_expense_budget_identity(app):
     detail = stu.get(f"/projects/{pid}").get_data(as_text=True)
     assert "3,000.00" in detail and "3,800.00" in detail
     assert "第一章：需求调研" in detail
+    assert "经费与进度匹配正常" in detail
+
+    # 再支出 1600 元（总支出 4600/6800 = 67.6% 且仅 1 条进度）→ 触发高消耗低进度预警，并同步至看板
+    stu.post(
+        f"/projects/{pid}/expenses",
+        data={"item_name": "云端算力与测试耗材", "amount": "1600", "receipt_note": "订单 A002"},
+        follow_redirects=True,
+    )
+    detail_warn = stu.get(f"/projects/{pid}").get_data(as_text=True)
+    assert "高消耗低进度预警" in detail_warn
+    admin = client_as(app, "admin", "admin123")
+    analytics_html = admin.get("/admin/analytics").get_data(as_text=True)
+    assert "经费偏差预警" in analytics_html and PROJECT_TITLE in analytics_html
 
 
 # ================================================================== TC-12 ==

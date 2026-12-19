@@ -743,6 +743,64 @@ def project_list():
     )
 
 
+def evaluate_budget_health(
+    total: float, used: float, progress_count: int, status: str
+) -> dict:
+    """基于预算执行率与阶段进度记录评估经费-进度偏差健康度（EVPM 预警思想）。"""
+    total = round(float(total or 0), 2)
+    used = round(float(used or 0), 2)
+    remaining = round(total - used, 2)
+    ratio = round(used / total * 100, 1) if total > 0 else 0.0
+
+    if status not in ("approved", "in_progress", "final_submitted", "completed"):
+        return {
+            "level": "idle",
+            "label": "立项后启用监控",
+            "tone": "neutral",
+            "detail": "立项通过后实时跟踪预算执行率与阶段进度偏差",
+            "is_alert": False,
+        }
+    if status == "completed":
+        return {
+            "level": "archived",
+            "label": "结题归档正常",
+            "tone": "ok",
+            "detail": f"最终预算执行率 {ratio:.1f}%（累计 {progress_count} 条进度记录），账目已只读锁定",
+            "is_alert": False,
+        }
+    if ratio >= 95.0:
+        return {
+            "level": "critical",
+            "label": "临近超支预警",
+            "tone": "danger",
+            "detail": f"预算已消耗 {ratio:.1f}%（剩余 ¥{remaining:,.2f}），逼近红线请严控支出",
+            "is_alert": True,
+        }
+    if ratio >= 60.0 and progress_count < 2:
+        return {
+            "level": "burn_mismatch",
+            "label": "高消耗低进度预警",
+            "tone": "warn",
+            "detail": f"经费已消耗 {ratio:.1f}%，但仅登记 {progress_count} 条阶段进度，建议及时补充研发进展",
+            "is_alert": True,
+        }
+    if ratio >= 80.0:
+        return {
+            "level": "high_usage",
+            "label": "高执行率提醒",
+            "tone": "warn",
+            "detail": f"预算已执行 {ratio:.1f}%，建议统筹后续支出并预留结题余量",
+            "is_alert": True,
+        }
+    return {
+        "level": "healthy",
+        "label": "经费与进度匹配正常",
+        "tone": "ok",
+        "detail": f"预算执行率 {ratio:.1f}%，已登记 {progress_count} 条阶段进度，节奏平稳",
+        "is_alert": False,
+    }
+
+
 @projects_bp.route("/projects/<int:pid>")
 @login_required
 def project_detail(pid: int):
@@ -814,6 +872,7 @@ def project_detail(pid: int):
     usage_ratio = round(used / total_budget * 100, 1) if total_budget > 0 else 0.0
 
     status = project["status"]
+    budget_health = evaluate_budget_health(total_budget, used, len(progress_list), status)
     is_leader = user["id"] == project["leader_id"]
     is_member = is_leader or any(
         m["user_id"] == user["id"] and m["invite_status"] == "accepted" for m in members
@@ -848,6 +907,7 @@ def project_detail(pid: int):
             "used": used,
             "remaining": remaining,
             "ratio": usage_ratio,
+            "health": budget_health,
         },
         steps=build_steps(project["status"]),
         can_edit=can_edit,

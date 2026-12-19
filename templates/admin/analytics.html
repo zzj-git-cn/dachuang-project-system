@@ -72,6 +72,9 @@
       <span class="tag {{ 'tag--warn' if kpi.execution_rate >= 80 else 'tag--purple' }}">
         执行率 {{ kpi.execution_rate }}% · 距超支余量 {{ kpi.remaining | money }}
       </span>
+      <span class="tag {{ 'tag--warn' if budget_alerts else 'tag--ok' }}">
+        {% if budget_alerts %}经费偏差预警 {{ budget_alerts|length }} 项{% else %}经费与进度预警 0 项{% endif %}
+      </span>
     </div>
   </div>
   <div class="progress progress--lg" role="progressbar"
@@ -79,6 +82,17 @@
        aria-label="全校经费总体执行率 {{ kpi.execution_rate }}%">
     <span style="width: {{ [kpi.execution_rate, 100] | min }}%" class="{{ 'is-warn' if kpi.execution_rate >= 80 }}"></span>
   </div>
+  {% if budget_alerts %}
+  <div class="budget-alert-list" role="region" aria-label="经费与进度偏差预警项目">
+    {% for a in budget_alerts[:4] %}
+    <a class="budget-alert-item budget-alert-item--{{ a.tone }}" href="{{ url_for('projects.project_detail', pid=a.id) }}">
+      <span class="tag tag--{{ a.tone }}">{{ a.label }}</span>
+      <strong>{{ a.title }}</strong>
+      <span class="muted small">{{ a.detail }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
 </section>
 
 <div class="layout-2col layout-2col--even layout-2col--analytics">

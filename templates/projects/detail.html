@@ -120,7 +120,12 @@
     <section class="card" data-section="execution">
       <div class="card-head">
         <h2 class="card-title">{{ '经费执行台账' if is_approved_stage else '经费预算概览' }}</h2>
-        <span class="muted small">使用率 {{ budget.ratio }}%</span>
+        <div class="card-head-meta">
+          <span class="tag {{ 'tag--' + budget.health.tone if budget.health.tone != 'neutral' else '' }}">
+            {{ budget.health.label }}
+          </span>
+          <span class="muted small">使用率 {{ budget.ratio }}%</span>
+        </div>
       </div>
       <div class="budget-grid">
         <div class="budget-item">
@@ -137,8 +142,14 @@
         </div>
       </div>
       <div class="progress" title="使用率 {{ budget.ratio }}%">
-        <span style="width: {{ [budget.ratio, 100] | min }}%" class="{{ 'is-warn' if budget.ratio >= 80 }}"></span>
+        <span style="width: {{ [budget.ratio, 100] | min }}%"
+              class="{{ 'is-danger' if budget.ratio >= 95 else ('is-warn' if budget.ratio >= 80 else '') }}"></span>
       </div>
+      {% if is_approved_stage %}
+      <p class="budget-health budget-health--{{ budget.health.tone }}">
+        <strong>执行健康度：</strong>{{ budget.health.detail }}
+      </p>
+      {% endif %}
 
       {% if expenses %}
       <div class="table-wrap table-wrap--compact">

@@ -219,9 +219,16 @@ def generate_reply(
 # ------------------------------------------------------------ 规则体检引擎 --
 
 
-STRUCTURE_WORDS = (
-    "背景", "现状", "问题", "目标", "内容", "方案", "路线", "方法",
-    "创新", "预期", "成果", "计划", "实施", "调研", "意义", "验证",
+PRECHECK_RUBRIC_DIMS = (
+    ("background", "立项背景", ("背景", "现状", "痛点", "问题", "需求", "针对", "意义")),
+    ("objective", "研究目标", ("目标", "旨在", "拟构建", "拟开发", "拟解决", "构建", "优化", "压缩到", "提升")),
+    ("method", "技术方案", ("内容", "方案", "路线", "方法", "算法", "模型", "系统", "架构", "实施", "计划", "调研")),
+    ("innovation", "创新特色", ("创新", "协同", "智能", "轻量化", "融合", "动态", "自托管", "特色")),
+    ("outcome", "预期成果", ("预期", "成果", "原型", "试点", "验证", "报告", "推广", "论文", "专利", "软件")),
+)
+
+STRUCTURE_WORDS = tuple(
+    word for _, _, words in PRECHECK_RUBRIC_DIMS for word in words
 )
 
 ITEM_WEIGHTS = {
@@ -232,6 +239,15 @@ ITEM_WEIGHTS = {
     "budget": 20,
     "attachment": 15,
 }
+
+
+def evaluate_summary_rubric(summary: str) -> list[dict]:
+    """按大创申报书 5 维解析量规评估简介覆盖度（Dai et al., 2024）。"""
+    dims = []
+    for key, label, words in PRECHECK_RUBRIC_DIMS:
+        hits = [w for w in words if w in summary]
+        dims.append({"key": key, "label": label, "covered": bool(hits), "hits": hits[:3]})
+    return dims
 
 
 def _item(key: str, label: str, status: str, detail: str, advice: str = "") -> dict:
@@ -275,25 +291,30 @@ def run_precheck_rules(data: dict) -> dict:
     else:
         items.append(_item("title", "项目名称", "pass", f"{length} 字，长度合规"))
 
-    # 2) 项目简介：≥50 及格，≥120 且含结构词更优
+    # 2) 项目简介：≥50 及格，≥120 且覆盖 ≥4/5 项大创解析量规更优
     summary_len = len(summary)
-    hit_words = [w for w in STRUCTURE_WORDS if w in summary]
+    rubric_dims = evaluate_summary_rubric(summary)
+    covered_dims = [d for d in rubric_dims if d["covered"]]
+    missing_labels = [d["label"] for d in rubric_dims if not d["covered"]]
+    dim_total = len(rubric_dims)
     if summary_len == 0:
         items.append(_item("summary", "项目简介", "fail", "尚未填写项目简介",
-                           "请补充不少于 50 字的简介，说明背景、拟解决的问题与预期成果。"))
+                           "请补充不少于 50 字的简介，涵盖立项背景、研究目标、技术方案与预期成果。"))
     elif summary_len < 50:
         items.append(_item("summary", "项目简介", "fail", f"仅 {summary_len} 字，未达 50 字底线",
-                           "简介至少 50 字；建议写到 120 字以上，覆盖背景、内容、技术路线与预期成果。"))
+                           "简介至少 50 字；建议写到 120 字以上，覆盖大创 5 维解析量规要素。"))
     elif summary_len < 120:
-        items.append(_item("summary", "项目简介", "warn", f"{summary_len} 字，长度及格但可加强",
-                           f"建议扩写到 120 字以上，并补充结构词（如 {'、'.join(STRUCTURE_WORDS[:6])} 等）。"))
-    elif len(hit_words) < 3:
+        miss_tip = f"并补齐「{'、'.join(missing_labels[:3])}」" if missing_labels else "并细化实施步骤与量化指标"
         items.append(_item("summary", "项目简介", "warn",
-                           f"{summary_len} 字，但缺少结构要素（命中 {len(hit_words)} 个）",
-                           "内容较完整，建议按「背景—目标—内容—路线—成果」重排，提升评审可读性。"))
+                           f"{summary_len} 字，长度及格（量规覆盖 {len(covered_dims)}/{dim_total}）",
+                           f"建议扩写到 120 字以上，{miss_tip}。"))
+    elif len(covered_dims) < 4:
+        items.append(_item("summary", "项目简介", "warn",
+                           f"{summary_len} 字，5 维量规仅覆盖 {len(covered_dims)}/{dim_total}",
+                           f"建议按大创评审量规补齐缺失要素：{'、'.join(missing_labels)}。"))
     else:
         items.append(_item("summary", "项目简介", "pass",
-                           f"{summary_len} 字，结构完整（命中 {len(hit_words)} 个要素）"))
+                           f"{summary_len} 字，5 维量规覆盖 {len(covered_dims)}/{dim_total}"))
 
     # 3) 项目类别
     from projects import PROJECT_CATEGORIES  # 延迟导入，避免循环依赖
@@ -364,28 +385,48 @@ def run_precheck_rules(data: dict) -> dict:
         "score": score,
         "level": level,
         "items": items,
+        "rubric_dims": rubric_dims,
+        "rubric_coverage": f"{len(covered_dims)}/{dim_total}",
         "advice": advice,
         "batch_name": batch_name,
     }
 
 
 PRECHECK_SYSTEM_PROMPT = (
-    "你是高校大学生创新创业训练计划的申报指导专家。请针对用户提交的项目申报要素，"
-    "给出 3–4 条具体、可执行的改进建议，每条不超过 40 字，用「1. 2. 3.」编号，"
+    "你是高校大学生创新创业训练计划（大创）申报指导专家。请严格依据传入的 6 项规范体检结果与"
+    "5 维解析量规（立项背景、研究目标、技术方案、创新特色、预期成果），优先针对扣分项与缺失维度，"
+    "给出 3–4 条具体、可执行的形成性修改建议，每条不超过 45 字，用「1. 2. 3.」编号，"
     "不要复述原文，不要编造政策条款或经费数字。"
 )
 
 
-def ai_polish_advice(data: dict, settings: dict) -> tuple[str | None, str, str]:
-    """调用三级引擎补充深度建议，失败时静默返回 None。"""
+def ai_polish_advice(
+    data: dict, settings: dict, rules: dict | None = None
+) -> tuple[str | None, str, str]:
+    """注入解析式量规诊断结果并调用三级引擎生成形成性建议，失败时静默返回 None。"""
     summary = (data.get("summary") or "")[:600]
+    rubric_lines = ""
+    if rules:
+        weak = [
+            f"{it['label']}({it['status']}：{it['detail']})"
+            for it in rules.get("items", [])
+            if it.get("status") != "pass"
+        ]
+        missing = [d["label"] for d in rules.get("rubric_dims", []) if not d.get("covered")]
+        rubric_lines = (
+            f"\n量规基线：{rules.get('score', 0)} 分（{rules.get('level', '')}），"
+            f"5 维覆盖 {rules.get('rubric_coverage', '0/5')}"
+            + (f"\n缺失量规维度：{'、'.join(missing)}" if missing else "\n缺失量规维度：无")
+            + (f"\n待改规范项：{'；'.join(weak)}" if weak else "\n待改规范项：无")
+        )
     prompt = (
         f"项目名称：{data.get('title') or '（空）'}\n"
         f"项目类别：{data.get('category') or '（空）'}\n"
         f"申请经费：{data.get('budget') or 0}\n"
         f"团队人数：{data.get('member_count') or 1}\n"
-        f"项目简介：{summary or '（空）'}\n"
-        "请给出改进建议。"
+        f"项目简介：{summary or '（空）'}"
+        f"{rubric_lines}\n"
+        "请给出针对性改进建议。"
     )
     messages = [
         {"role": "system", "content": PRECHECK_SYSTEM_PROMPT},
@@ -749,12 +790,12 @@ def api_precheck():
         mode, mode_label, notice = "local", MODE_LABELS["local"], ""
 
         if payload.get("deep"):
-            ai_advice, mode, notice = ai_polish_advice(data, settings)
+            ai_advice, mode, notice = ai_polish_advice(data, settings, rules)
             mode_label = MODE_LABELS.get(mode, MODE_LABELS["local"])
             if notice is None:
                 notice = ""
         else:
-            notice = "当前为快速体检（仅内置规则）。点击「获取大模型深度建议」可补充润色意见。"
+            notice = "当前为快速体检（仅内置 6 项规范与 5 维量规）。点击「获取大模型深度建议」可生成针对性润色意见。"
 
         return jsonify(
             {
@@ -762,6 +803,8 @@ def api_precheck():
                 "score": rules["score"],
                 "level": rules["level"],
                 "items": rules["items"],
+                "rubric_dims": rules["rubric_dims"],
+                "rubric_coverage": rules["rubric_coverage"],
                 "advice": rules["advice"],
                 "ai_advice": ai_advice,
                 "mode": mode,
