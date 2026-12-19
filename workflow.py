@@ -261,6 +261,13 @@ def withdraw_review(pid: int):
                 + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
             )
 
+        latest_review = conn.execute(
+            "SELECT reviewer_id FROM reviews WHERE project_id = ? ORDER BY id DESC LIMIT 1",
+            (pid,),
+        ).fetchone()
+        if latest_review is not None and latest_review["reviewer_id"] != teacher["id"]:
+            return _forbidden("仅原评审导师可撤回该评审结论")
+
         previous = PROJECT_STATUS_LABELS.get(project["status"], project["status"])
         conn.execute(
             "UPDATE projects SET status = 'pending_review', updated_at = ? WHERE id = ?",

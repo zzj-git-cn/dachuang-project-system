@@ -792,6 +792,8 @@ def test_tc16_three_tier_fallback_and_think_stripping(app):
     assert strip_reasoning(opened + "先算经费" + closed + "正式回答") == "正式回答"
     assert strip_reasoning("  " + opened + "推理" + closed + "\n  正式回答  ") == "正式回答"
     assert strip_reasoning("无标签回答") == "无标签回答"
+    assert strip_reasoning("残留推理片段" + closed + " 截断后正式回答 ") == "截断后正式回答"
+    assert strip_reasoning(opened + "段1" + closed + "前半" + opened + "段2" + closed + "后半") == "前半后半"
 
 
 # ================================================================== TC-17 ==

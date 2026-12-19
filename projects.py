@@ -882,6 +882,7 @@ def project_detail(pid: int):
     can_invite = is_leader and status in EDITABLE_STATUS
     pending_count = sum(1 for m in members if m["invite_status"] == "pending")
 
+    latest_reviewer_id = reviews[0]["reviewer_id"] if reviews else None
     permissions = {
         "review": user["role"] == "teacher" and status == "pending_review",
         "approve": user["role"] == "admin" and status == "pending_approval",
@@ -890,7 +891,11 @@ def project_detail(pid: int):
         "final_submit": is_leader and status == "approved",
         "final_review": user["role"] == "admin" and status == "final_submitted",
         "withdraw": is_leader and status == "pending_review",
-        "review_withdraw": user["role"] == "teacher" and status in ("pending_approval", "returned"),
+        "review_withdraw": (
+            user["role"] == "teacher"
+            and status in ("pending_approval", "returned")
+            and (latest_reviewer_id is None or latest_reviewer_id == user["id"])
+        ),
         "approve_withdraw": user["role"] == "admin" and status in ("approved", "rejected"),
     }
 

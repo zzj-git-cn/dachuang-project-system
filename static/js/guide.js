@@ -752,8 +752,7 @@
 
     html += '<div class="guide-foot">'
       + '<div class="guide-skip-actions">'
-      + '<button type="button" class="guide-skip-trigger" data-skip-mode="next">跳过引导</button>'
-      + '<button type="button" class="guide-skip-muted" data-skip-mode="never" title="以后登录不再自动弹出，仍可点击右上角帮助查看">不再自动提醒</button>'
+      + '<button type="button" class="guide-skip-trigger" data-skip-mode="never" title="跳过后不再自动弹出，可随时点击右上角「? 帮助」重开">跳过引导</button>'
       + '</div>'
       + '<div class="guide-nav-btns">';
     if (!state.overviewMode && state.index > 0) {
