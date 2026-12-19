@@ -154,7 +154,7 @@ def approved_project(app, client) -> int:
 
 def test_tc01_roster_verified_registration(app):
     """12 位学号白名单实名注册。"""
-    page = register(app.test_client(), "202501020003", "王浩然", "tc01_ok")
+    page = register(app.test_client(), "202501020003", "王梓聪", "tc01_ok")
     assert "注册成功" in page.get_data(as_text=True)
 
     user = rows(app, "SELECT * FROM users WHERE username = 'tc01_ok'")[0]
@@ -162,7 +162,7 @@ def test_tc01_roster_verified_registration(app):
     assert user["college"] == "计算机工程学院", "学院应由名册自动带出"
 
     assert "学号与姓名核验未通过" in register(
-        app.test_client(), "202501020004", "王浩然", "tc01_mismatch"
+        app.test_client(), "202501020004", "王梓聪", "tc01_mismatch"
     ).get_data(as_text=True)
     assert "学号与姓名核验未通过" in register(
         app.test_client(), "209901010001", "张三", "tc01_outside"
@@ -171,7 +171,7 @@ def test_tc01_roster_verified_registration(app):
         app.test_client(), "12345", "张三", "tc01_short"
     ).get_data(as_text=True)
     assert "两次输入的密码不一致" in register(
-        app.test_client(), "202501020005", "赵嘉怡", "tc01_pwd", password="abc123", confirm="abc124"
+        app.test_client(), "202501020005", "肖锴峰", "tc01_pwd", password="abc123", confirm="abc124"
     ).get_data(as_text=True)
 
     assert scalar(app, "SELECT COUNT(*) FROM users WHERE username IN ('tc01_mismatch','tc01_outside','tc01_short','tc01_pwd')") == 0
@@ -282,7 +282,7 @@ def test_tc05_team_invitation_and_member_limit(app):
     pid = create_project(stu, app)
 
     resp = stu.post(f"/projects/{pid}/invite", data={"student_id": "202501020002"}, follow_redirects=True)
-    assert "已向 陈思雨 发送组队邀请" in resp.get_data(as_text=True)
+    assert "已向 骆明皓 发送组队邀请" in resp.get_data(as_text=True)
 
     member = rows(
         app, "SELECT * FROM project_members WHERE project_id = ? AND student_id = '202501020002'", (pid,)
@@ -305,8 +305,8 @@ def test_tc05_team_invitation_and_member_limit(app):
     assert "已同意加入" in feedback[0]["content"]
 
     for sid, name, username in (
-        ("202501020004", "李文博", "tc05a"), ("202501020005", "赵嘉怡", "tc05b"),
-        ("202501020006", "孙嘉豪", "tc05c"), ("202501020007", "周雅婷", "tc05d"),
+        ("202501020004", "蔡坤", "tc05a"), ("202501020005", "肖锴峰", "tc05b"),
+        ("202501020006", "樊剑松", "tc05c"), ("202501020007", "陆明轩", "tc05d"),
     ):
         register(app.test_client(), sid, name, username)
 
@@ -686,7 +686,7 @@ def test_tc17_permission_boundaries(app):
     pid = create_project(stu, app)
 
     other = app.test_client()
-    register(other, "202501020003", "王浩然", "tc17")
+    register(other, "202501020003", "王梓聪", "tc17")
     login(other, "tc17", "abc123")
 
     assert stu.get("/reviews").status_code == 403
