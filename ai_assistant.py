@@ -531,7 +531,7 @@ FAQ = [
         "question": "还有其他问题该找谁？",
         "answer": "请联系创新创业学院教务办，工作时间为工作日 9:00–17:00；"
                   "具体联系人、电话、邮箱与办公地点见本页「人工联系方式」卡片。",
-        "keywords": ["联系", "人工", "老师", "咨询", "电话", "邮箱", "找谁"],
+        "keywords": ["联系", "转人工", "老师", "咨询", "电话", "邮箱", "找谁"],
     },
     {
         "id": 19, "category": "other",
@@ -550,8 +550,10 @@ QA_QUICK_QUESTIONS = {
     "other": ["忘记登录密码怎么办？", "注册提示学号与姓名核验未通过怎么办？", "还有其他问题该找谁？"],
 }
 
-HANDOFF_INTENTS = ("转人工", "人工客服", "找老师", "联系老师", "联系管理员", "咨询老师",
-                   "忘记密码", "客服", "打电话", "人工")
+HANDOFF_INTENTS = (
+    "转人工", "人工客服", "找老师", "联系老师", "联系管理员", "咨询老师",
+    "忘记密码", "找客服", "联系客服", "打电话",
+)
 QA_THRESHOLD = 2.8
 RAG_CONTEXT_THRESHOLD = 2.4
 BM25_K1 = 1.5
@@ -796,8 +798,15 @@ def api_qa():
     if not question:
         return jsonify({"ok": False, "error": "请输入你的问题"}), 200
 
-    def handoff(answer: str, mode: str = "local", notice: str = "") -> dict:
-        return {
+    def handoff(
+        answer: str,
+        mode: str = "local",
+        notice: str = "",
+        *,
+        confidence: float | None = None,
+        retrieval_method: str | None = None,
+    ) -> dict:
+        body = {
             "ok": True,
             "answer": answer,
             "handoff": True,
@@ -806,6 +815,11 @@ def api_qa():
             "fallback_notice": notice,
             "contact": contact,
         }
+        if confidence is not None:
+            body["confidence"] = round(confidence, 2)
+        if retrieval_method:
+            body["retrieval_method"] = retrieval_method
+        return body
 
     try:
         # 1) 显式要求人工 / 忘记密码，直接转人工，不惊动大模型
@@ -817,8 +831,22 @@ def api_qa():
                 )
             )
 
-        # 2) 轻量 RAG 检索召回 + 三级引擎调用
+        # 2) 前置检索置信度门控：混合分低于 QA_THRESHOLD 时不调大模型，直接拒答转人工
         candidates = retrieve_faq_candidates(question, category, top_k=3)
+        best_entry, best_score = candidates[0] if candidates else (None, 0.0)
+        if best_entry is None or best_score < QA_THRESHOLD:
+            return jsonify(
+                handoff(
+                    "抱歉，这个问题不在内置的大创政策知识库范围内，为避免误导，我不会给出猜测性回答。"
+                    "请通过下方人工联系方式咨询教务办老师。",
+                    "local",
+                    f"前置检索置信度 {best_score:.2f} 低于阈值 {QA_THRESHOLD:.1f}，已直接拦截转人工（未调用大模型）。",
+                    confidence=best_score,
+                    retrieval_method="BM25+CharBigram Gate",
+                )
+            )
+
+        # 3) 置信度达标后，拼装 Top-3 轻量 RAG 锚定上下文并走三级引擎（保留 [NEED_HUMAN] 二次兜底）
         rag_context = _build_rag_context(candidates)
         messages = [
             {
@@ -839,10 +867,10 @@ def api_qa():
                         cleaned or "该问题需要人工确认，已为你转接人工咨询。",
                         mode,
                         "大模型判断该问题超出可答范围，已自动转人工。",
+                        confidence=best_score,
+                        retrieval_method="BM25+CharBigram RAG",
                     )
                 )
-            top_hit = candidates[0] if candidates and candidates[0][1] >= RAG_CONTEXT_THRESHOLD else None
-            top_matched = top_hit[0]["question"] if top_hit else ""
             return jsonify(
                 {
                     "ok": True,
@@ -851,35 +879,24 @@ def api_qa():
                     "mode": mode,
                     "mode_label": MODE_LABELS.get(mode, MODE_LABELS["local"]),
                     "fallback_notice": "",
-                    "matched": top_matched,
-                    "confidence": round(top_hit[1], 2) if top_hit else None,
-                    "retrieval_method": "BM25+CharBigram RAG" if top_matched else "LLM",
+                    "matched": best_entry["question"],
+                    "confidence": round(best_score, 2),
+                    "retrieval_method": "BM25+CharBigram RAG",
                     "contact": contact,
                 }
             )
 
-        # 3) 内置 BM25 混合检索引擎 + 置信度门控选择性拒答
-        entry, confidence = search_faq(question, category)
-        if entry is None:
-            return jsonify(
-                handoff(
-                    "抱歉，这个问题不在内置的大创政策知识库范围内，为避免误导，我不会给出猜测性回答。"
-                    "请通过下方人工联系方式咨询教务办老师。",
-                    "local",
-                    notice,
-                )
-            )
-
+        # 4) 云端/Ollama 不可达或仅本地模式时，降级返回前置检索命中的政策条目
         return jsonify(
             {
                 "ok": True,
-                "answer": entry["answer"],
+                "answer": best_entry["answer"],
                 "handoff": False,
                 "mode": "local",
                 "mode_label": MODE_LABELS["local"],
                 "fallback_notice": notice,
-                "matched": entry["question"],
-                "confidence": round(confidence, 2),
+                "matched": best_entry["question"],
+                "confidence": round(best_score, 2),
                 "retrieval_method": "BM25+CharBigram",
                 "contact": contact,
             }

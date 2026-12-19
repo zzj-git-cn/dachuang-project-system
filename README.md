@@ -23,7 +23,7 @@
 
 ### 核心方法与权威期刊依据
 
-- **检索增强与防幻觉选择性拒答**：`ai_assistant.py` 采用 Okapi BM25 + 中文字符二元组混合检索（Robertson & Zaragoza, 2009），在大模型模式先召回 Top-3 校方政策条款作为事实锚定上下文（Li et al., *Computers & Education: AI*, 2025; Lee, *Education and Information Technologies*, 2025），并依据置信度门控阈值 τ 与 `[NEED_HUMAN]` 协议在知识边界外主动拒答转人工（Wen et al., *TACL*, 2025; Huang et al., *ACM TOIS*, 2025）。
+- **检索增强与防幻觉选择性拒答**：`ai_assistant.py` 采用 Okapi BM25 + 中文字符二元组混合检索（Robertson & Zaragoza, 2009），在**调用大模型之前**先经置信度门控（τ=2.8）拦截知识边界外的无关提问直接转人工（Wen et al., *TACL*, 2025; Huang et al., *ACM TOIS*, 2025）；置信度达标后召回 Top-3 校方政策条款作为事实锚定上下文送入三级引擎（Li et al., *Computers & Education: AI*, 2025; Lee, *Education and Information Technologies*, 2025），并保留 `[NEED_HUMAN]` 协议二次兜底，知识库外冷门政策可通过人工受理反馈持续迭代（完善性维护）。
 - **无障碍与可用性闭环治理**：前端依据 WCAG 2.1 AA 与 Nielsen 可用性启发式完成全站对比度提升（`--muted-2` ≥ 4.5:1）、Design Token 统一收敛、语义状态一致配色、字段级错误定位、`inert` 键盘焦点隔离与 ARIA 选项卡键盘导航（Vera-Amaro & Rojano-Cáceres, *Information and Software Technology*, 2025）。
 - **RBAC 权限与确定性状态机**：基于三角色访问控制模型（Sandhu et al., *IEEE Computer*, 1996）与确定性有限状态机，结合 `audit_logs` 全程留痕与 `used + remaining == budget_total` 经费不变量校验。
 
