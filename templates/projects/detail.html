@@ -74,14 +74,14 @@
 </section>
 
 <div class="view-tabs" role="tablist" aria-label="详情视图切换">
-  <button type="button" class="view-tab is-active" data-view-tab="all" role="tab" aria-selected="true" tabindex="0">全部信息</button>
-  <button type="button" class="view-tab" data-view-tab="overview" role="tab" aria-selected="false" tabindex="-1">项目概览</button>
-  <button type="button" class="view-tab" data-view-tab="execution" role="tab" aria-selected="false" tabindex="-1">经费与进度 ({{ progress_list|length }})</button>
-  <button type="button" class="view-tab" data-view-tab="reviews" role="tab" aria-selected="false" tabindex="-1">评审与记录 ({{ reviews|length }})</button>
+  <button type="button" class="view-tab is-active" id="tab-all" aria-controls="detail-tabpanel" data-view-tab="all" role="tab" aria-selected="true" tabindex="0">全部信息</button>
+  <button type="button" class="view-tab" id="tab-overview" aria-controls="detail-tabpanel" data-view-tab="overview" role="tab" aria-selected="false" tabindex="-1">项目概览</button>
+  <button type="button" class="view-tab" id="tab-execution" aria-controls="detail-tabpanel" data-view-tab="execution" role="tab" aria-selected="false" tabindex="-1">经费与进度 ({{ progress_list|length }})</button>
+  <button type="button" class="view-tab" id="tab-reviews" aria-controls="detail-tabpanel" data-view-tab="reviews" role="tab" aria-selected="false" tabindex="-1">评审与记录 ({{ reviews|length }})</button>
 </div>
 
 <div class="layout-2col layout-2col--detail">
-  <div class="stack">
+  <div class="stack" role="tabpanel" id="detail-tabpanel" aria-labelledby="tab-all">
     <section class="card" data-section="overview">
       <h2 class="card-title">项目基本信息</h2>
       <dl class="info-grid">
@@ -142,7 +142,7 @@
         </div>
       </div>
       <div class="progress" title="使用率 {{ budget.ratio }}%">
-        <span style="width: {{ [budget.ratio, 100] | min }}%"
+        <span style="--progress: {{ ([([budget.ratio, 100] | min), 0] | max / 100) | round(4) }}"
               class="{{ 'is-danger' if budget.ratio >= 95 else ('is-warn' if budget.ratio >= 80 else '') }}"></span>
       </div>
       {% if is_approved_stage %}
@@ -472,8 +472,12 @@
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-view-tab]'));
   var sections = document.querySelectorAll('[data-section]');
+  var tabPanel = document.getElementById('detail-tabpanel');
   function activateTab(tab) {
     var target = tab.dataset.viewTab;
+    if (tabPanel && tab.id) {
+      tabPanel.setAttribute('aria-labelledby', tab.id);
+    }
     tabs.forEach(function (t) {
       var active = t === tab;
       t.classList.toggle('is-active', active);

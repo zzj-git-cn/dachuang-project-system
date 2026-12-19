@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="layout-2col">
+<div class="layout-2col layout-2col--roster">
   <section class="card">
     <h2 class="card-title">新增单条学籍</h2>
     <form method="post" action="{{ url_for('auth.admin_roster') }}" class="form">
@@ -64,7 +64,7 @@
 
     {% if roster %}
     <div class="table-wrap table-wrap--tall">
-      <table class="table">
+      <table class="table table--roster">
         <thead>
           <tr>
             <th>学号</th>

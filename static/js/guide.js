@@ -23,6 +23,7 @@
   var batchCap = body.dataset.batchCap || '';
 
   var NEVER_KEY = 'gcu_guide_never_' + uid;
+  var SEEN_KEY = 'gcu_guide_seen_' + uid;
   var SESSION_KEY = 'gcu_guide_seen_' + uid + '_' + loginSeq;
 
   var helpBtn = document.getElementById('btn-page-help');
@@ -446,7 +447,10 @@
 
   function closeGuide(markSessionSeen) {
     if (markSessionSeen) {
-      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
+      try {
+        localStorage.setItem(SEEN_KEY, '1');
+        sessionStorage.setItem(SESSION_KEY, '1');
+      } catch (e) {}
     }
     state.open = false;
     state.overviewMode = false;
@@ -469,6 +473,7 @@
 
   function handleSkipChoice(choice) {
     try {
+      localStorage.setItem(SEEN_KEY, '1');
       sessionStorage.setItem(SESSION_KEY, '1');
       if (choice === 'never') {
         localStorage.setItem(NEVER_KEY, '1');
@@ -508,7 +513,7 @@
     var vw = window.innerWidth || 1440;
     var vh = window.innerHeight || 900;
     var isNavTarget = !!target.closest('#floating-nav');
-    var navSafeTop = isNavTarget ? 4 : 88;
+    var navSafeTop = isNavTarget ? 4 : 80;
 
     var sTop = Math.max(navSafeTop, rect.top - pad);
     var sBottom = Math.min(vh - 8, rect.bottom + pad);
@@ -531,10 +536,10 @@
     state.spotlight.style.borderRadius = spotRadius;
 
     /* 计算导览卡最佳停靠方位，并自动避让 .metric-pod / .kpi-card 核心数字卡 */
-    var cw = state.card.offsetWidth || 356;
+    var cw = state.card.offsetWidth || 416;
     var ch = state.card.offsetHeight || 226;
     var gap = 14;
-    var cardMinTop = isNavTarget ? 16 : 96;
+    var cardMinTop = isNavTarget ? 16 : 84;
 
     function overlapArea(ax, ay, aw, ah, bx, by, bw, bh) {
       var ox = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
@@ -543,32 +548,80 @@
     }
 
     var protectedBoxes = [];
+    var pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity;
     document.querySelectorAll('.metric-pod, .kpi-card').forEach(function (el) {
       if (target && (el === target || target.contains(el))) { return; }
       var r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
-        protectedBoxes.push({ x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 });
+        var box = { x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 };
+        protectedBoxes.push(box);
+        pMinX = Math.min(pMinX, box.x);
+        pMinY = Math.min(pMinY, box.y);
+        pMaxX = Math.max(pMaxX, box.x + box.w);
+        pMaxY = Math.max(pMaxY, box.y + box.h);
       }
     });
+    var hasProtected = protectedBoxes.length > 0;
 
     function clampPos(t, l) {
       return {
-        top: Math.min(Math.max(cardMinTop, t), Math.max(cardMinTop, vh - ch - 14)),
-        left: Math.min(Math.max(14, l), Math.max(14, vw - cw - 14))
+        top: Math.round(Math.min(Math.max(cardMinTop, t), Math.max(cardMinTop, vh - ch - 14))),
+        left: Math.round(Math.min(Math.max(14, l), Math.max(14, vw - cw - 14)))
       };
     }
 
+    var centerX = Math.round((vw - cw) / 2);
+    var rightX = vw - cw - 16;
+    var targetCenterX = Math.round(sLeft + (sWidth - cw) / 2);
+    var targetCenterY = Math.round(sTop + (sHeight - ch) / 2);
+    var bottomEdgeY = vh - ch - 14;
     var candidates = [];
+
     if (step.preferDock === 'right') {
-      candidates.push(clampPos(Math.round(sTop + (sHeight - ch) / 2), sLeft + sWidth + gap));
+      candidates.push(clampPos(targetCenterY, sLeft + sWidth + gap));
     }
+    /* 目标上下左右全组合候选位 */
     candidates.push(clampPos(sTop + sHeight + gap, sLeft));
-    candidates.push(clampPos(sTop + sHeight + gap, vw - cw - 16));
+    candidates.push(clampPos(sTop + sHeight + gap, rightX));
+    candidates.push(clampPos(sTop + sHeight + gap, targetCenterX));
     candidates.push(clampPos(sTop - ch - gap, sLeft));
-    candidates.push(clampPos(sTop - ch - gap, vw - cw - 16));
+    candidates.push(clampPos(sTop - ch - gap, rightX));
+    candidates.push(clampPos(sTop - ch - gap, targetCenterX));
     candidates.push(clampPos(sTop, sLeft + sWidth + gap));
+    candidates.push(clampPos(targetCenterY, sLeft + sWidth + gap));
+    candidates.push(clampPos(sTop + sHeight - ch, sLeft + sWidth + gap));
     candidates.push(clampPos(sTop, sLeft - cw - gap));
-    candidates.push(clampPos(vh - ch - 18, step.fallbackAlign === 'left' ? Math.max(16, sLeft + 14) : vw - cw - 18));
+    candidates.push(clampPos(targetCenterY, sLeft - cw - gap));
+    candidates.push(clampPos(sTop + sHeight - ch, sLeft - cw - gap));
+
+    /* 基于 protectedBoxes 整体包围盒的无碰撞候选位 */
+    if (hasProtected) {
+      candidates.push(clampPos(pMaxY + gap, sLeft));
+      candidates.push(clampPos(pMaxY + gap, 16));
+      candidates.push(clampPos(pMaxY + gap, centerX));
+      candidates.push(clampPos(pMaxY + gap, rightX));
+      candidates.push(clampPos(pMinY - ch - gap, sLeft));
+      candidates.push(clampPos(pMinY - ch - gap, 16));
+      candidates.push(clampPos(pMinY - ch - gap, centerX));
+      candidates.push(clampPos(pMinY - ch - gap, rightX));
+      candidates.push(clampPos(sTop, pMinX - cw - gap));
+      candidates.push(clampPos(sTop, pMaxX + gap));
+    }
+
+    /* 视口底缘与顶部安全区兜底（左/中/右） */
+    if (step.fallbackAlign === 'left') {
+      candidates.push(clampPos(bottomEdgeY, Math.max(16, sLeft + 14)));
+      candidates.push(clampPos(bottomEdgeY, 16));
+      candidates.push(clampPos(bottomEdgeY, centerX));
+      candidates.push(clampPos(bottomEdgeY, rightX));
+    } else {
+      candidates.push(clampPos(bottomEdgeY, rightX));
+      candidates.push(clampPos(bottomEdgeY, centerX));
+      candidates.push(clampPos(bottomEdgeY, 16));
+    }
+    candidates.push(clampPos(cardMinTop, 16));
+    candidates.push(clampPos(cardMinTop, centerX));
+    candidates.push(clampPos(cardMinTop, rightX));
 
     var best = candidates[0];
     var bestPenalty = Infinity;
@@ -601,9 +654,9 @@
     var rect = target.getBoundingClientRect();
     var vw = window.innerWidth || 1440;
     var vh = window.innerHeight || 900;
-    var cw = (state.card && state.card.offsetWidth) || 376;
-    var ch = (state.card && state.card.offsetHeight) || 245;
-    var navSafe = 98;
+    var cw = (state.card && state.card.offsetWidth) || 416;
+    var ch = (state.card && state.card.offsetHeight) || 230;
+    var navSafe = 84;
     var pad = 8;
     var gap = 14;
     var curScroll = window.pageYOffset || document.documentElement.scrollTop || 0;
@@ -618,10 +671,18 @@
       }
     } else if (!canSide) {
       var needBottom = ch + gap + 20;
+      var effectiveBottom = rect.bottom + pad;
+      document.querySelectorAll('.metric-pod, .kpi-card').forEach(function (el) {
+        if (el === target || target.contains(el)) { return; }
+        var pr = el.getBoundingClientRect();
+        if (pr.width > 0 && pr.height > 0 && pr.top >= rect.top && pr.top <= rect.bottom + pad + ch + gap + 24) {
+          effectiveBottom = Math.max(effectiveBottom, pr.bottom + 4);
+        }
+      });
       if (rect.top - pad < navSafe) {
         delta = (rect.top - pad) - navSafe;
-      } else if (vh - (rect.bottom + pad) < needBottom) {
-        var wantUp = needBottom - (vh - (rect.bottom + pad));
+      } else if (vh - effectiveBottom < needBottom) {
+        var wantUp = needBottom - (vh - effectiveBottom);
         var maxUp = Math.max(0, (rect.top - pad) - navSafe);
         delta = Math.min(wantUp, maxUp);
       }
@@ -743,7 +804,10 @@
     } else if (act === 'next') {
       if (state.index < state.spec.steps.length - 1) { state.index++; renderCard(); }
     } else if (act === 'try-link') {
-      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (err) {}
+      try {
+        localStorage.setItem(SEEN_KEY, '1');
+        sessionStorage.setItem(SESSION_KEY, '1');
+      } catch (err) {}
     } else if (act === 'try-fn') {
       var step = state.spec.steps[state.index];
       if (step && typeof step.tryAction === 'function') {
@@ -835,13 +899,15 @@
 
   if (endpoint === 'index') {
     var mutedForever = false;
+    var seenBefore = false;
     var seenThisLogin = false;
     try {
       mutedForever = localStorage.getItem(NEVER_KEY) === '1';
+      seenBefore = localStorage.getItem(SEEN_KEY) === '1';
       seenThisLogin = sessionStorage.getItem(SESSION_KEY) === '1';
     } catch (e) {}
 
-    if (!mutedForever && !seenThisLogin) {
+    if (!mutedForever && !seenBefore && !seenThisLogin) {
       setTimeout(function () {
         if (!state.open) { openGuide(false); }
       }, 420);

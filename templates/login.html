@@ -76,9 +76,9 @@
   </section>
 </div>
 
-<div class="modal" id="forgot-modal" hidden>
+<div class="modal" id="forgot-modal" role="dialog" aria-modal="true" aria-labelledby="forgot-modal-title" hidden>
   <div class="modal-card">
-    <h3 class="modal-title">忘记密码指引</h3>
+    <h3 class="modal-title" id="forgot-modal-title">忘记密码指引</h3>
     <p class="modal-text">
       账号密码不支持在线自助找回。请携带学生证或工号联系学院管理员核验身份后重置，重置后的初始密码为<strong>学号后 6 位</strong>，登录后请及时修改。
     </p>
@@ -97,24 +97,77 @@
 <script>
 (function () {
   var modal = document.getElementById('forgot-modal');
+  var authSplit = document.querySelector('.auth-split');
   var userInput = document.getElementById('username');
   var passInput = document.getElementById('password');
+  var lastTrigger = null;
+
+  function getFocusable(root) {
+    return Array.prototype.slice.call(
+      root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function (el) { return el.offsetParent !== null; });
+  }
+
+  function openModal(target, trigger) {
+    if (!target) { return; }
+    lastTrigger = trigger || document.activeElement;
+    target.hidden = false;
+    if (authSplit) { authSplit.inert = true; }
+    var closeBtn = target.querySelector('[data-close-modal]');
+    var focusTarget = closeBtn || getFocusable(target)[0];
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      focusTarget.focus();
+    }
+  }
+
+  function closeModal() {
+    if (!modal || modal.hidden) { return; }
+    modal.hidden = true;
+    if (authSplit) {
+      authSplit.inert = false;
+      authSplit.removeAttribute('inert');
+    }
+    if (lastTrigger && typeof lastTrigger.focus === 'function') {
+      lastTrigger.focus();
+    }
+    lastTrigger = null;
+  }
 
   document.querySelectorAll('[data-open-modal]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      document.getElementById(btn.dataset.openModal).hidden = false;
+      openModal(document.getElementById(btn.dataset.openModal), btn);
     });
   });
   document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
-    btn.addEventListener('click', function () { modal.hidden = true; });
+    btn.addEventListener('click', closeModal);
   });
   if (modal) {
     modal.addEventListener('click', function (event) {
-      if (event.target === modal) { modal.hidden = true; }
+      if (event.target === modal) { closeModal(); }
     });
   }
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && modal && !modal.hidden) { modal.hidden = true; }
+    if (!modal || modal.hidden) { return; }
+    if (event.key === 'Escape') {
+      closeModal();
+      return;
+    }
+    if (event.key === 'Tab') {
+      var items = getFocusable(modal);
+      if (!items.length) { return; }
+      var first = items[0];
+      var last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!modal.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
   });
 
   {% if show_demo %}

@@ -242,15 +242,17 @@ code {
   top: 0;
   left: 0;
   height: 2.5px;
-  width: 0;
+  width: 100%;
   z-index: 120;
   background: linear-gradient(90deg, var(--primary), var(--primary-glow), var(--info-accent));
   opacity: 0;
   pointer-events: none;
-  transition: width .35s var(--ease-out), opacity .2s ease;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform .35s var(--ease-out), opacity .2s ease;
 }
 .route-progress.is-loading {
-  width: 78%;
+  transform: scaleX(.78);
   opacity: 1;
 }
 
@@ -593,10 +595,17 @@ code {
   background: transparent;
   color: inherit;
   opacity: .65;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
-  padding: 2px 4px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  margin: -4px -4px -4px 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 .flash-close:hover { opacity: 1; }
@@ -1075,6 +1084,7 @@ a.metric-pod:hover .metric-pod-arrow {
 }
 .layout-2col--even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
 .layout-2col--form { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); }
+.layout-2col--roster { grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.55fr); }
 .layout-2col--detail { grid-template-columns: minmax(0, 1.72fr) minmax(305px, 1fr); }
 .detail-aside { position: sticky; top: 86px; align-self: start; }
 
@@ -1129,7 +1139,7 @@ a.metric-pod:hover .metric-pod-arrow {
 .btn-warn-soft { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
 .btn-warn-soft:hover { background: var(--warn-hover); border-color: var(--warn-border-hover); color: var(--warn-deep); }
 
-.btn-sm { height: 32px; padding: 0 14px; font-size: 12.5px; }
+.btn-sm { height: 34px; min-width: 40px; padding: 0 14px; font-size: 12.5px; }
 .btn-lg { height: 44px; padding: 0 22px; font-size: 14px; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .62; cursor: not-allowed; box-shadow: none; }
@@ -1284,6 +1294,11 @@ a.metric-pod:hover .metric-pod-arrow {
 }
 .table th.num,
 .table td.num { text-align: right; }
+
+.table--roster th,
+.table--roster td:nth-child(1),
+.table--roster td:nth-child(2),
+.table--roster td:nth-child(4) { white-space: nowrap; }
 
 .table tbody tr:last-child td { border-bottom: none; }
 .table tbody tr { transition: background .14s ease; }
@@ -1558,7 +1573,16 @@ a.metric-pod:hover .metric-pod-arrow {
 
 .progress { height: 8px; border-radius: var(--radius-pill); background: var(--track-bg); overflow: hidden; margin-bottom: 4px; }
 .progress--lg { height: 11px; margin-top: 12px; margin-bottom: 0; }
-.progress > span { display: block; height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--primary), var(--primary-bright)); transition: width .35s var(--ease-out); }
+.progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--primary), var(--primary-bright));
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left center;
+  transition: transform .35s var(--ease-out);
+}
 .progress > span.is-warn { background: var(--warn-accent); }
 .progress > span.is-danger { background: var(--danger); }
 
@@ -1694,7 +1718,11 @@ a.metric-pod:hover .metric-pod-arrow {
 }
 .quick-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .chip {
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--surface);
@@ -2306,6 +2334,7 @@ a.metric-pod:hover .metric-pod-arrow {
   .layout-2col,
   .layout-2col--even,
   .layout-2col--form,
+  .layout-2col--roster,
   .layout-2col--detail,
   .qa-layout { grid-template-columns: minmax(0, 1fr); }
   .metric-pods, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2417,8 +2446,8 @@ a.metric-pod:hover .metric-pod-arrow {
 .guide-card {
   position: fixed;
   z-index: 145;
-  width: min(356px, calc(100vw - 28px));
-  padding: 18px 20px 16px;
+  width: min(416px, calc(100vw - 28px));
+  padding: 15px 18px 14px;
   background: rgba(255, 255, 255, .97);
   backdrop-filter: blur(24px) saturate(170%);
   -webkit-backdrop-filter: blur(24px) saturate(170%);
@@ -2441,7 +2470,7 @@ a.metric-pod:hover .metric-pod-arrow {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 11px;
+  margin-bottom: 8px;
 }
 .guide-page-pill {
   display: inline-flex;
@@ -2475,13 +2504,13 @@ a.metric-pod:hover .metric-pod-arrow {
 .guide-mode-switch:hover { background: var(--primary-soft); color: var(--primary); }
 
 .guide-close-x {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1;
   cursor: pointer;
   display: grid;
@@ -2496,14 +2525,14 @@ a.metric-pod:hover .metric-pod-arrow {
   line-height: 1.38;
 }
 .guide-desc {
-  margin-top: 6px;
-  font-size: 13.2px;
-  line-height: 1.68;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.56;
   color: var(--text-2);
 }
 
 .guide-try-wrap {
-  margin-top: 12px;
+  margin-top: 9px;
 }
 .guide-try-btn {
   display: inline-flex;
@@ -2554,30 +2583,32 @@ a.metric-pod:hover .metric-pod-arrow {
 .guide-dots {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 14px;
+  gap: 2px;
+  margin-top: 10px;
 }
 .guide-dot {
-  width: 6px;
+  width: 12px;
   height: 6px;
   border-radius: 999px;
   background: var(--border-strong);
-  transition: width .22s var(--ease-out), background .22s ease;
+  transform: scaleX(.5);
+  transform-origin: center;
+  transition: transform .22s var(--ease-out), background .22s ease;
 }
 .guide-dot.is-active {
-  width: 18px;
+  transform: scaleX(1.333);
   background: var(--primary);
 }
 
 .guide-foot {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .guide-skip-actions {
   display: inline-flex;

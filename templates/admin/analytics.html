@@ -80,7 +80,7 @@
   <div class="progress progress--lg" role="progressbar"
        aria-valuenow="{{ kpi.execution_rate }}" aria-valuemin="0" aria-valuemax="100"
        aria-label="全校经费总体执行率 {{ kpi.execution_rate }}%">
-    <span style="width: {{ [kpi.execution_rate, 100] | min }}%" class="{{ 'is-warn' if kpi.execution_rate >= 80 }}"></span>
+    <span style="--progress: {{ ([([kpi.execution_rate, 100] | min), 0] | max / 100) | round(4) }}" class="{{ 'is-warn' if kpi.execution_rate >= 80 }}"></span>
   </div>
   {% if budget_alerts %}
   <div class="budget-alert-list" role="region" aria-label="经费与进度偏差预警项目">
