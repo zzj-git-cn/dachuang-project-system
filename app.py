@@ -14,9 +14,9 @@ from datetime import datetime
 from flask import Flask, redirect, render_template, session, url_for
 
 from ai_assistant import ai_bp
-from auth import ROLE_LABELS, auth_bp, login_required
-from db import get_connection, init_db
-from projects import PROJECT_STATUS_LABELS, projects_bp
+from auth import ROLE_LABELS, auth_bp, bind_verified_members, login_required
+from db import DEFAULT_DB_PATH, DEFAULT_UPLOAD_DIR, get_connection, init_db
+from projects import APPROVED_STATUSES, PROJECT_STATUS_LABELS, STUDENT_SCOPE, projects_bp
 from workflow import workflow_bp
 
 def _resolve_secret_key() -> str:
@@ -44,7 +44,18 @@ def create_app(db_path: str | None = None) -> Flask:
     app.config["SECRET_KEY"] = _resolve_secret_key()
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["DB_PATH"] = init_db(db_path)
-    app.config["UPLOAD_DIR"] = os.path.join(app.root_path, "uploads")
+    conn = get_connection(app.config["DB_PATH"])
+    try:
+        with conn:
+            bind_verified_members(conn)
+    finally:
+        conn.close()
+    # 默认演示库沿用项目 uploads；独立库的文件跟随库目录，避免写入演示附件。
+    path = app.config["DB_PATH"]
+    app.config["UPLOAD_DIR"] = (
+        DEFAULT_UPLOAD_DIR if os.path.normcase(path) == os.path.normcase(DEFAULT_DB_PATH)
+        else os.path.join(os.path.dirname(path), "uploads")
+    )
     # 默认开启课程演示模式；正式校内部署时设置 DACHUANG_DEMO=0 即可隐藏登录页一键填入区
     app.config["DEMO_MODE"] = os.environ.get("DACHUANG_DEMO", "1") == "1"
 
@@ -223,22 +234,15 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict], l
             mine = conn.execute(
                 "SELECT COUNT(*) FROM projects WHERE leader_id = ?", (user["id"],)
             ).fetchone()[0]
-            joined = conn.execute(
-                """
-                SELECT COUNT(DISTINCT p.id) FROM projects p
-                JOIN project_members m ON m.project_id = p.id
-                WHERE m.user_id = ? OR m.student_id = ?
+            scope_params = (user["id"], user["id"])
+            joined, pending, approved = conn.execute(
+                f"""
+                SELECT COUNT(*), COUNT(CASE WHEN p.status = 'pending_review' THEN 1 END),
+                       COUNT(CASE WHEN p.status IN (?, ?, ?, ?) THEN 1 END)
+                FROM projects p WHERE {STUDENT_SCOPE}
                 """,
-                (user["id"], user["student_id"]),
-            ).fetchone()[0]
-            pending = conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status = 'pending_review'",
-                (user["id"],),
-            ).fetchone()[0]
-            approved = conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE leader_id = ? AND status IN ('approved', 'in_progress', 'final_submitted', 'completed')",
-                (user["id"],),
-            ).fetchone()[0]
+                (*APPROVED_STATUSES, *scope_params),
+            ).fetchone()
 
             stats = [
                 {"label": "我负责的项目", "value": mine, "hint": "本人担任负责人", "tone": "purple",
@@ -248,17 +252,16 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict], l
                 {"label": "待评审", "value": pending, "hint": "等待导师审核意见", "tone": "amber",
                  "href": "/projects?status=pending_review"},
                 {"label": "已立项", "value": approved, "hint": "进入实施或已结题", "tone": "green",
-                 "href": "/projects?status=approved"},
+                 "href": "/projects?status=established"},
             ]
             recent = conn.execute(
-                """
+                f"""
                 SELECT p.id, p.title, p.category, p.summary, p.status, p.budget_total, p.updated_at, u.real_name AS leader_name
                 FROM projects p JOIN users u ON u.id = p.leader_id
-                WHERE p.leader_id = ?
-                   OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ? OR student_id = ?)
+                WHERE {STUDENT_SCOPE}
                 ORDER BY p.updated_at DESC LIMIT 6
                 """,
-                (user["id"], user["id"], user["student_id"]),
+                scope_params,
             ).fetchall()
 
         elif user["role"] == "teacher":
@@ -283,7 +286,7 @@ def _dashboard_data(db_path: str, user: dict) -> tuple[list[dict], list[dict], l
                  "href": "/reviews"},
                 {"label": "平均评分", "value": average, "hint": "本人评审均分", "tone": "blue",
                  "href": "/reviews"},
-                {"label": "已注册学生", "value": students, "hint": "平台活跃学生账号", "tone": "green"},
+                {"label": "已注册学生", "value": students, "hint": "已开通学生账号", "tone": "green"},
             ]
             recent = conn.execute(
                 """

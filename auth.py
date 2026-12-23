@@ -199,6 +199,29 @@ def logout():
 # -------------------------------------------------------------------- 注册 --
 
 
+def bind_verified_members(conn: sqlite3.Connection, uid: int | None = None) -> None:
+    """注册或启动时仅关联名册、学生账号和预置成员一致的空位，保留邀请状态。"""
+    conn.execute(
+        """
+        UPDATE project_members AS m
+        SET user_id = u.id
+        FROM users AS u JOIN student_roster AS r ON r.student_id = u.student_id
+        WHERE m.user_id IS NULL AND m.member_role = '成员'
+          AND m.invite_status IN ('pending', 'accepted')
+          AND u.role = 'student' AND (? IS NULL OR u.id = ?)
+          AND m.student_id = u.student_id AND length(u.student_id) = 12
+          AND u.student_id NOT GLOB '*[^0-9]*'
+          AND m.real_name = u.real_name AND r.real_name = u.real_name
+          AND EXISTS (SELECT 1 FROM projects p WHERE p.id = m.project_id
+                      AND p.leader_id <> u.id AND p.status NOT IN ('completed', 'rejected'))
+          AND NOT EXISTS (SELECT 1 FROM project_members other
+                          WHERE other.project_id = m.project_id AND other.id <> m.id
+                            AND (other.user_id = u.id OR other.student_id = m.student_id))
+        """,
+        (uid, uid),
+    )
+
+
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if session.get("user_id"):
@@ -237,6 +260,7 @@ def register():
 
         if error is None:
             with _db() as conn:
+                conn.execute("BEGIN IMMEDIATE")
                 roster = conn.execute(
                     "SELECT real_name, college FROM student_roster WHERE student_id = ?",
                     (student_id,),
@@ -273,6 +297,7 @@ def register():
                             _now(),
                         ),
                     )
+                    bind_verified_members(conn, cursor.lastrowid)
                     _notify(
                         conn,
                         cursor.lastrowid,

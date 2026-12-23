@@ -9,7 +9,7 @@
       {% if mode == 'edit' %}
         当前状态为「{{ status_labels.get(project.status, project.status) }}」，完善材料后可重新提交评审
       {% else %}
-        填写立项要素并上传申报书，右侧预审面板可实时核查格式规范
+        填写申报信息并上传申报书，提交前可用 AI 申报体检检查格式
       {% endif %}
     </p>
   </div>
@@ -20,11 +20,29 @@
       </svg>
       下载标准申报书模板 (.docx)
     </a>
-    <button class="btn btn-soft" type="button" id="fill-sample">填入填写示例</button>
+    <button class="btn btn-soft" type="button" id="fill-sample">填入示例</button>
     <a class="btn btn-ghost" href="{{ url_for('projects.project_list') }}">返回列表</a>
   </div>
 </div>
 {% endblock %}
+
+{% set init_advice = ai_advice if ai_advice is defined else '' %}
+{% set init_mode = (ai_advice_mode if ai_advice_mode is defined else '') | trim %}
+{% set init_source_raw = (ai_advice_source if ai_advice_source is defined else (ai_advice_mode_label if ai_advice_mode_label is defined else '')) | trim %}
+{% set init_basis = (ai_advice_basis if ai_advice_basis is defined else '') | trim %}
+{% if init_mode == 'cloud' %}
+  {% set init_badge_cls = 'mode-cloud' %}
+  {% set init_source_text = init_source_raw or '在线大模型' %}
+{% elif init_mode == 'ollama' %}
+  {% set init_badge_cls = 'mode-ollama' %}
+  {% set init_source_text = init_source_raw or '本地大模型' %}
+{% elif init_mode == 'local' %}
+  {% set init_badge_cls = 'mode-local' %}
+  {% set init_source_text = init_source_raw or '内置表单规则' %}
+{% else %}
+  {% set init_badge_cls = 'mode-local' %}
+  {% set init_source_text = init_source_raw or ('来源未标明' if init_advice else '内置表单规则') %}
+{% endif %}
 
 {% block content %}
 <div class="layout-2col layout-2col--form">
@@ -41,9 +59,8 @@
                   required>
             <option value="">请选择开放批次</option>
             {% for b in batches %}
-            <option value="{{ b.id }}" {% if form.batch_id == b.id|string %}selected{% endif %}>
-              {{ b.name }}（上限 {{ b.max_budget | money }}）
-            </option>
+            <option value="{{ b.id }}" data-limit="{{ b.max_budget | money }}"
+                    {% if form.batch_id == b.id|string %}selected{% endif %}>{{ b.name }}</option>
             {% endfor %}
           </select>
           {% if field_errors and field_errors.get('batch_id') %}
@@ -85,6 +102,13 @@
                   placeholder="请简述立项背景、拟解决的核心问题、研究内容与技术路线、预期成果"
                   {% if field_errors and field_errors.get('summary') %}aria-invalid="true" aria-describedby="err-summary"{% endif %}>{{ form.summary }}</textarea>
         <span class="field-hint">当前已输入 <strong id="summary-count">{{ form.summary|length }}</strong> 字</span>
+        <div class="summary-apply-bar" id="summary-apply-bar" role="status" aria-live="polite" hidden>
+          <span id="summary-apply-msg">已追加参考内容至简介末尾，请按实际方案润色调整。</span>
+          <span class="summary-apply-actions">
+            <button type="button" class="btn btn-sm btn-outline" id="btn-summary-undo">撤回回填</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-summary-bar-close">知道了</button>
+          </span>
+        </div>
         {% if field_errors and field_errors.get('summary') %}
         <span class="field-error" id="err-summary" role="alert">{{ field_errors.summary }}</span>
         {% endif %}
@@ -96,7 +120,15 @@
           <input class="input{% if field_errors and field_errors.get('budget_total') %} is-invalid{% endif %}"
                  type="number" name="budget_total" id="budget_total" step="0.01" min="0"
                  value="{{ form.budget_total }}" placeholder="例如 6800"
-                 {% if field_errors and field_errors.get('budget_total') %}aria-invalid="true" aria-describedby="err-budget"{% endif %}>
+                 aria-describedby="budget-limit{% if field_errors and field_errors.get('budget_total') %} err-budget{% endif %}"
+                 {% if field_errors and field_errors.get('budget_total') %}aria-invalid="true"{% endif %}>
+          <span class="field-hint" id="budget-limit" aria-live="polite">
+            {%- for b in batches if form.batch_id == b.id|string -%}
+              本批次单项资助上限 {{ b.max_budget | money }}
+            {%- else -%}
+              选择批次后显示单项资助上限
+            {%- endfor -%}
+          </span>
           {% if field_errors and field_errors.get('budget_total') %}
           <span class="field-error" id="err-budget" role="alert">{{ field_errors.budget_total }}</span>
           {% endif %}
@@ -129,12 +161,13 @@
 
   <aside class="card ai-panel" id="precheck-panel"
          data-member-count="{{ member_count }}"
-         data-has-attachment="{{ 'true' if has_attachment else 'false' }}">
+         data-has-attachment="{{ 'true' if has_attachment else 'false' }}"
+         data-has-initial-advice="{{ 'true' if init_advice else 'false' }}">
     <div class="ai-panel-head">
       <h2 class="card-title">AI 申报体检</h2>
-      <span class="mode-badge mode-local" id="ai-mode-badge">内置智能引擎</span>
+      <span class="mode-badge {{ init_badge_cls }}" id="ai-mode-badge">{{ init_source_text }}</span>
     </div>
-    <p class="ai-sub">核查名称、简介、类别、预算、附件与团队（默认 1 人）</p>
+    <p class="ai-sub">核查名称、简介、类别、预算、附件与团队（当前 {{ member_count }} 人）</p>
 
     <div class="score-wrap">
       <div class="score-ring" id="score-ring">
@@ -150,42 +183,64 @@
       </div>
       <div class="score-meta">
         <strong id="score-level">等待检查</strong>
-        <span class="muted small" id="score-hint">填写左侧信息后点击「开始体检」</span>
+        <span class="muted small" id="score-hint">填写申报表后点击「开始体检」</span>
       </div>
     </div>
 
     <div class="rubric-strip" id="rubric-strip" hidden>
       <div class="rubric-strip-head">
-        <span>大创 5 维解析量规</span>
+        <span>简介内容要点</span>
         <strong id="rubric-coverage">0/5</strong>
       </div>
       <div class="rubric-pills" id="rubric-pills"></div>
+      <div class="rubric-strip-foot" id="rubric-strip-foot" hidden>
+        <span>点击橙色的缺失项，可在简介末尾加入写作提纲</span>
+      </div>
     </div>
 
     <ul class="check-list" id="check-list">
       <li class="check-item">
         <span class="check-dot"></span>
-        <div class="check-body"><strong>尚未执行</strong><span>点击下方按钮生成 6 项规范诊断</span></div>
+        <div class="check-body"><strong>尚未执行</strong><span>点击下方按钮检查 6 项申报要求</span></div>
       </li>
     </ul>
 
-    <div class="ai-block" id="ai-advice-block" hidden>
-      <h3 class="ai-block-title">大模型深度建议</h3>
-      <p class="ai-block-text" id="ai-advice"></p>
+    <div class="ai-loading-bar" id="ai-loading-bar" role="status" aria-live="polite" hidden>
+      <div class="ai-loading-left">
+        <span class="ai-spinner" aria-hidden="true"></span>
+        <span id="ai-loading-text">正在请求申报建议，请稍候…</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline" id="btn-precheck-cancel">取消</button>
+    </div>
+
+    <div class="ai-block ai-block--advice" id="ai-advice-block" {% if not init_advice %}hidden{% endif %}>
+      <div class="ai-block-head">
+        <h3 class="ai-block-title">申报建议</h3>
+        <span class="mode-badge {{ init_badge_cls }}" id="ai-advice-source">{{ init_source_text if init_advice else '' }}</span>
+      </div>
+      <p class="ai-block-meta" id="ai-advice-basis" {% if not (init_advice and init_basis) %}hidden{% endif %}>
+        {% if init_advice and init_basis %}依据：{{ init_basis }}{% endif %}
+      </p>
+      <p class="ai-block-text" id="ai-advice">{{ init_advice }}</p>
+      <div class="ai-advice-actions">
+        <button type="button" class="btn btn-sm btn-outline" id="btn-copy-advice">复制建议</button>
+        <span class="muted small">请结合项目实际情况修改申报材料。</span>
+      </div>
     </div>
 
     <div class="ai-block" id="rule-advice-block" hidden>
-      <h3 class="ai-block-title">修改建议</h3>
+      <div class="ai-block-head">
+        <h3 class="ai-block-title">需要修改的内容</h3>
+        <span class="mode-badge mode-local">内置表单规则</span>
+      </div>
       <ul class="advice-list" id="rule-advice"></ul>
     </div>
 
-    <p class="ai-notice" id="ai-notice" hidden></p>
+    <p class="ai-notice" id="ai-notice" role="status" aria-live="polite" hidden></p>
 
     <div class="ai-actions">
       <button class="btn btn-primary btn-block" type="button" id="btn-precheck">开始体检</button>
-      <button class="btn btn-outline btn-block btn-sm" type="button" id="btn-precheck-deep">
-        获取大模型深度建议
-      </button>
+      <button class="btn btn-outline btn-block btn-sm" type="button" id="btn-precheck-deep">获取申报建议</button>
     </div>
   </aside>
 </div>
@@ -204,49 +259,171 @@
     budget: "6800"
   };
 
+  var RUBRIC_TEMPLATES = {
+    background: "【立项背景】针对当前场景中存在的具体痛点与需求，拟开展本项目研究。",
+    objective: "【研究目标】本项目旨在构建可落地的解决方案，明确量化改进指标。",
+    method: "【技术方案】拟采用分阶段实施路线，涵盖需求调研、核心架构设计与原型验证。",
+    innovation: "【创新特色】结合轻量化与协同优化思路，突出本项目区别于现有方案的特色。",
+    outcome: "【预期成果】预期形成可运行原型系统、试点验证数据与总结推广报告。"
+  };
+
   var CIRCUMFERENCE = 2 * Math.PI * 36;
   var $ = function (id) { return document.getElementById(id); };
   var titleInput = $('title'), summaryInput = $('summary'), budgetInput = $('budget_total');
   var categoryInput = $('category'), batchInput = $('batch_id'), fileInput = $('attachment');
   var counter = $('summary-count');
-
-  function refreshCount() {
-    if (counter && summaryInput) { counter.textContent = summaryInput.value.length; }
-  }
-  if (summaryInput) { summaryInput.addEventListener('input', refreshCount); }
-
-  if ($('fill-sample')) {
-    $('fill-sample').addEventListener('click', function () {
-      if (batchInput && !batchInput.value && batchInput.options.length > 1) {
-        batchInput.selectedIndex = 1;
-      }
-      titleInput.value = SAMPLE.title;
-      categoryInput.value = SAMPLE.category;
-      summaryInput.value = SAMPLE.summary;
-      budgetInput.value = SAMPLE.budget;
-      refreshCount();
-      runPrecheck(false);
-    });
-  }
-
   var panel = $('precheck-panel');
   var memberCount = parseInt(panel.dataset.memberCount || '1', 10);
   var hasAttachmentServer = panel.dataset.hasAttachment === 'true';
+  var hasInitialAdvice = panel.dataset.hasInitialAdvice === 'true';
   var STATUS_TEXT = { pass: '通过', warn: '提醒', fail: '待修改' };
+
+  var activeController = null;
+  var requestSeq = 0;
+  var summaryHistory = [];
+  var latestAdviceText = ($('ai-advice') ? $('ai-advice').textContent : '').trim();
 
   function esc(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  function setBusy(busy, label) {
-    var btn = $('btn-precheck'), deep = $('btn-precheck-deep');
-    btn.disabled = busy;
-    deep.disabled = busy;
-    btn.textContent = busy ? (label || '检查中…') : '开始体检';
+  function showBudgetLimit() {
+    var limit = batchInput.options[batchInput.selectedIndex].dataset.limit;
+    $('budget-limit').textContent = limit
+      ? '本批次单项资助上限 ' + limit
+      : '选择批次后显示单项资助上限';
+  }
+  batchInput.addEventListener('change', showBudgetLimit);
+  showBudgetLimit();
+
+  function refreshCount() {
+    if (counter && summaryInput) { counter.textContent = summaryInput.value.length; }
   }
 
-  function render(data) {
+  function flashSummaryInput() {
+    if (!summaryInput) { return; }
+    summaryInput.classList.add('is-applied-flash');
+    summaryInput.focus();
+    summaryInput.scrollTop = summaryInput.scrollHeight;
+    setTimeout(function () { summaryInput.classList.remove('is-applied-flash'); }, 900);
+  }
+
+  function appendToSummary(snippet, desc) {
+    if (!summaryInput || !snippet) { return; }
+    summaryHistory.push(summaryInput.value);
+    var cur = summaryInput.value.replace(/\s+$/, '');
+    summaryInput.value = cur ? (cur + '\n\n' + snippet) : snippet;
+    refreshCount();
+    flashSummaryInput();
+    var bar = $('summary-apply-bar');
+    var msg = $('summary-apply-msg');
+    if (bar && msg) {
+      msg.textContent = desc || '已追加内容至简介末尾，请按实际情况润色修改。';
+      bar.hidden = false;
+    }
+  }
+
+  function undoSummaryAppend() {
+    if (!summaryInput || !summaryHistory.length) { return; }
+    summaryInput.value = summaryHistory.pop();
+    refreshCount();
+    flashSummaryInput();
+    var bar = $('summary-apply-bar');
+    if (bar && !summaryHistory.length) { bar.hidden = true; }
+  }
+
+  /* 严格按后端返回字段解析建议来源，缺失或未知模式一律走中性规则/未标明样式，绝不默认标注大模型 */
+  function resolveSource(data, isAdvice) {
+    var mode = (data && typeof data.mode === 'string') ? data.mode.trim() : '';
+    var rawLabel = '';
+    if (data) {
+      if (typeof data.source === 'string' && data.source.trim()) {
+        rawLabel = data.source.trim();
+      } else if (typeof data.mode_label === 'string' && data.mode_label.trim()) {
+        rawLabel = data.mode_label.trim();
+      }
+    }
+    if (mode === 'cloud') {
+      return { cls: 'mode-cloud', label: rawLabel || '在线大模型', isModel: true };
+    }
+    if (mode === 'ollama') {
+      return { cls: 'mode-ollama', label: rawLabel || '本地大模型', isModel: true };
+    }
+    if (mode === 'local') {
+      return { cls: 'mode-local', label: rawLabel || '内置表单规则', isModel: false };
+    }
+    return {
+      cls: 'mode-local',
+      label: rawLabel || (isAdvice ? '来源未标明' : '内置表单规则'),
+      isModel: false
+    };
+  }
+
+  function setPanelBadge(cls, text) {
+    var badge = $('ai-mode-badge');
+    if (!badge) { return; }
+    badge.className = 'mode-badge ' + (cls || 'mode-local');
+    badge.textContent = text || '内置表单规则';
+  }
+
+  function clearAdviceBlock() {
+    latestAdviceText = '';
+    var block = $('ai-advice-block');
+    var src = $('ai-advice-source');
+    var basis = $('ai-advice-basis');
+    var body = $('ai-advice');
+    if (block) { block.hidden = true; }
+    if (src) {
+      src.className = 'mode-badge mode-local';
+      src.textContent = '';
+    }
+    if (basis) {
+      basis.textContent = '';
+      basis.hidden = true;
+    }
+    if (body) { body.textContent = ''; }
+  }
+
+  function setNotice(text, tone) {
+    var notice = $('ai-notice');
+    if (!notice) { return; }
+    if (!text) {
+      notice.hidden = true;
+      notice.textContent = '';
+      notice.className = 'ai-notice';
+      return;
+    }
+    notice.hidden = false;
+    notice.textContent = text;
+    notice.className = 'ai-notice' + (tone ? (' ai-notice--' + tone) : '');
+    notice.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
+  }
+
+  function setBusy(busy, deep) {
+    var btn = $('btn-precheck');
+    var deepBtn = $('btn-precheck-deep');
+    var loadingBar = $('ai-loading-bar');
+    var loadingText = $('ai-loading-text');
+    if (btn) {
+      btn.disabled = busy;
+      btn.textContent = (busy && !deep) ? '检查中…' : '开始体检';
+    }
+    if (deepBtn) {
+      deepBtn.disabled = busy;
+      deepBtn.textContent = (busy && deep) ? '正在获取申报建议…' : '获取申报建议';
+    }
+    if (loadingBar) {
+      loadingBar.hidden = !busy;
+      if (loadingText) {
+        loadingText.textContent = deep
+          ? '正在生成申报建议，请稍候（已填写的内容不受影响）…'
+          : '正在检查申报要求和简介内容…';
+      }
+    }
+  }
+
+  function render(data, deep) {
     var score = Math.max(0, Math.min(100, Number(data.score) || 0));
     var arc = $('score-arc');
     var css = getComputedStyle(document.documentElement);
@@ -260,66 +437,108 @@
     $('score-level').textContent = data.level || '';
     $('score-hint').textContent = data.batch_name ? ('当前批次：' + data.batch_name) : '已完成 6 项规范核查';
 
-    var badge = $('ai-mode-badge');
-    badge.textContent = data.mode_label || '内置智能引擎';
-    badge.className = 'mode-badge mode-' + (data.mode || 'local');
+    var srcInfo = resolveSource(data, deep);
+    setPanelBadge(srcInfo.cls, srcInfo.label);
 
     var rubricStrip = $('rubric-strip');
     var rubricPills = $('rubric-pills');
+    var rubricFoot = $('rubric-strip-foot');
     if (rubricStrip && rubricPills && data.rubric_dims && data.rubric_dims.length) {
       rubricStrip.hidden = false;
       $('rubric-coverage').textContent = '已覆盖 ' + (data.rubric_coverage || '');
       rubricPills.innerHTML = '';
+      var hasMissing = false;
       data.rubric_dims.forEach(function (dim) {
-        var span = document.createElement('span');
-        span.className = 'rubric-pill ' + (dim.covered ? 'rubric-pill--hit' : 'rubric-pill--miss');
-        span.textContent = (dim.covered ? '✓ ' : '○ ') + dim.label;
-        if (dim.hits && dim.hits.length) {
-          span.title = '命中关键词：' + dim.hits.join('、');
+        var el;
+        if (dim.covered) {
+          el = document.createElement('span');
+          el.className = 'rubric-pill rubric-pill--hit';
+          el.textContent = '✓ ' + dim.label;
+          if (dim.hits && dim.hits.length) {
+            el.title = '命中关键词：' + dim.hits.join('、');
+          }
         } else {
-          span.title = '简介尚未体现「' + dim.label + '」，建议补充';
+          hasMissing = true;
+          el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'rubric-pill rubric-pill--miss';
+          el.textContent = '＋ ' + dim.label;
+          el.title = '点击向简介末尾追加「' + dim.label + '」写作提纲';
+          // 只回填预置的简介提纲，不把诊断、附件或预算提醒写进正文。
+          var tpl = RUBRIC_TEMPLATES[dim.key];
+          el.disabled = !tpl;
+          el.addEventListener('click', function () {
+            if (tpl && !summaryInput.value.includes(tpl)) {
+              appendToSummary(tpl, '已将「' + dim.label + '」提纲追加到简介末尾，请结合项目内容补充。');
+            }
+          });
         }
-        rubricPills.appendChild(span);
+        rubricPills.appendChild(el);
       });
+      if (rubricFoot) { rubricFoot.hidden = !hasMissing; }
     } else if (rubricStrip) {
       rubricStrip.hidden = true;
     }
 
     var list = $('check-list');
     list.innerHTML = '';
-    (data.items || []).forEach(function (it, idx) {
+    (data.items || []).forEach(function (it) {
       var li = document.createElement('li');
       li.className = 'check-item check-item--' + it.status;
-      li.style.animationDelay = (idx * 40) + 'ms';
       li.innerHTML = '<span class="check-dot"></span>'
         + '<div class="check-body"><strong>' + esc(it.label) + '</strong><span>' + esc(it.detail) + '</span></div>'
         + '<span class="check-tag">' + (STATUS_TEXT[it.status] || '') + '</span>';
       list.appendChild(li);
     });
 
+    var adviceText = typeof data.ai_advice === 'string' ? data.ai_advice.trim() : '';
     var advice = $('rule-advice');
     advice.innerHTML = '';
+    function normalize(line) {
+      return line.trim().replace(/^(?:\d+[.、．]|[-*])\s*/, '').replace(/\s+/g, '').replace(/[。；;]$/, '');
+    }
+    var seen = new Set(adviceText.split(/\r?\n/).map(normalize));
     (data.advice || []).forEach(function (text) {
+      var key = normalize(text);
+      if (!key || seen.has(key)) { return; }
+      seen.add(key);
       var li = document.createElement('li');
       li.textContent = text;
       advice.appendChild(li);
     });
-    $('rule-advice-block').hidden = !(data.advice && data.advice.length);
+    $('rule-advice-block').hidden = !advice.children.length;
 
-    var block = $('ai-advice-block');
-    if (data.ai_advice) {
+    if (adviceText) {
+      latestAdviceText = adviceText;
+      var block = $('ai-advice-block');
+      var srcEl = $('ai-advice-source');
+      var basisEl = $('ai-advice-basis');
+      if (srcEl) {
+        srcEl.className = 'mode-badge ' + srcInfo.cls;
+        srcEl.textContent = srcInfo.label;
+      }
+      if (basisEl) {
+        var basisText = typeof data.basis === 'string' ? data.basis.trim() : '';
+        basisEl.textContent = basisText ? ('依据：' + basisText) : '';
+        basisEl.hidden = !basisText;
+      }
+      $('ai-advice').textContent = adviceText;
       block.hidden = false;
-      $('ai-advice').textContent = data.ai_advice;
     } else {
-      block.hidden = true;
+      clearAdviceBlock();
     }
 
-    var notice = $('ai-notice');
-    if (data.fallback_notice) {
-      notice.hidden = false;
-      notice.textContent = data.fallback_notice;
+    if (deep) {
+      if (data.fallback_notice) {
+        setNotice(data.fallback_notice, srcInfo.isModel ? 'info' : '');
+      } else if (!adviceText) {
+        setNotice('本次未返回可展示的申报建议正文，请参考上方的修改内容（已填写的内容不受影响）。', '');
+      } else {
+        setNotice('', '');
+      }
     } else {
-      notice.hidden = true;
+      var quickTip = '以上为按表单规则检查的结果。点击「获取申报建议」可获得修改建议。';
+      setNotice(quickTip, 'info');
     }
   }
 
@@ -338,34 +557,132 @@
   }
 
   function runPrecheck(deep) {
-    setBusy(true, deep ? '大模型分析中…' : '检查中…');
+    if (activeController) {
+      try { activeController.abort(); } catch (e) {}
+    }
+    var seq = ++requestSeq;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeController = controller;
+
+    /* 请求开始即彻底清理旧建议正文、旧来源与旧提示，防止状态残留或错误来源错贴 */
+    clearAdviceBlock();
+    $('rule-advice').textContent = '';
+    $('rule-advice-block').hidden = true;
+    setNotice('', '');
+    setPanelBadge('mode-local', deep ? '请求建议中…' : '规范检查中…');
+    setBusy(true, deep);
+
     fetch('{{ url_for("ai.api_precheck") }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify(collect(deep))
-    }).then(function (resp) { return resp.json(); })
-      .then(function (data) {
-        if (!data.ok) {
-          $('ai-notice').hidden = false;
-          $('ai-notice').textContent = data.error || '预审服务暂时不可用';
-          return;
-        }
-        render(data);
-      })
-      .catch(function () {
-        $('ai-notice').hidden = false;
-        $('ai-notice').textContent = '预审服务暂时不可用，请稍后重试。';
-      })
-      .finally(function () { setBusy(false); });
+      body: JSON.stringify(collect(deep)),
+      signal: controller ? controller.signal : undefined
+    }).then(function (resp) {
+      if (resp.status === 401) {
+        throw { kind: 'auth', message: '登录状态已过期，请重新登录后再获取申报建议（当前表单内容未被清空）。' };
+      }
+      if (!resp.ok) {
+        throw { kind: 'http', message: '申报建议接口响应异常（HTTP ' + resp.status + '），请稍后重试；已填写的内容已保留。' };
+      }
+      return resp.json();
+    }).then(function (data) {
+      if (seq !== requestSeq) { return; }
+      if (!data || !data.ok) {
+        clearAdviceBlock();
+        setPanelBadge('mode-local', '服务暂不可用');
+        setNotice((data && data.error ? data.error : '申报建议服务暂时不可用') + '，请稍后重试（已填写的内容不受影响）。', 'danger');
+        return;
+      }
+      render(data, deep);
+    }).catch(function (err) {
+      if (seq !== requestSeq) { return; }
+      clearAdviceBlock();
+      if (err && err.name === 'AbortError') {
+        setPanelBadge('mode-local', '已取消');
+        setNotice('已取消本次请求，已填写的内容保持不变。', 'info');
+        return;
+      }
+      setPanelBadge('mode-local', '请求失败');
+      var msg = (err && err.message)
+        ? err.message
+        : '无法连接申报建议服务，请检查网络后稍后重试（已填写的内容已保留）。';
+      setNotice(msg, 'danger');
+    }).finally(function () {
+      if (seq === requestSeq) {
+        activeController = null;
+        setBusy(false, deep);
+      }
+    });
+  }
+
+  if (summaryInput) { summaryInput.addEventListener('input', refreshCount); }
+
+  if ($('fill-sample')) {
+    $('fill-sample').addEventListener('click', function () {
+      if (batchInput && !batchInput.value && batchInput.options.length > 1) {
+        batchInput.selectedIndex = 1;
+        showBudgetLimit();
+      }
+      summaryHistory = [];
+      $('summary-apply-bar').hidden = true;
+      titleInput.value = SAMPLE.title;
+      categoryInput.value = SAMPLE.category;
+      summaryInput.value = SAMPLE.summary;
+      budgetInput.value = SAMPLE.budget;
+      refreshCount();
+      runPrecheck(false);
+    });
   }
 
   $('btn-precheck').addEventListener('click', function () { runPrecheck(false); });
   $('btn-precheck-deep').addEventListener('click', function () { runPrecheck(true); });
 
+  if ($('btn-precheck-cancel')) {
+    $('btn-precheck-cancel').addEventListener('click', function () {
+      if (activeController) { activeController.abort(); }
+    });
+  }
+
+  if ($('btn-copy-advice')) {
+    $('btn-copy-advice').addEventListener('click', function () {
+      if (!latestAdviceText) { return; }
+      var copyBtn = $('btn-copy-advice');
+      function done() {
+        var old = copyBtn.textContent;
+        copyBtn.textContent = '已复制';
+        setTimeout(function () { copyBtn.textContent = old; }, 1400);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(latestAdviceText).then(done).catch(function () {});
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = latestAdviceText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        ta.remove();
+      }
+    });
+  }
+
+  if ($('btn-summary-undo')) {
+    $('btn-summary-undo').addEventListener('click', undoSummaryAppend);
+  }
+  if ($('btn-summary-bar-close')) {
+    $('btn-summary-bar-close').addEventListener('click', function () {
+      var bar = $('summary-apply-bar');
+      if (bar) { bar.hidden = true; }
+    });
+  }
+
   refreshCount();
   var firstInvalid = document.querySelector('#project-form [aria-invalid="true"]');
   if (firstInvalid) { firstInvalid.focus(); }
-  if (batchInput && batchInput.value) { runPrecheck(false); }
+  if (batchInput && batchInput.value && !hasInitialAdvice) {
+    runPrecheck(false);
+  }
 })();
 </script>
 {% endblock %}

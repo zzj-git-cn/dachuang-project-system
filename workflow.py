@@ -12,12 +12,16 @@ from __future__ import annotations
 import csv
 import io
 import os
+import sqlite3
+import time
+from contextlib import contextmanager
 from datetime import datetime
 
 from flask import (
     Blueprint,
     Response,
     abort,
+    current_app,
     flash,
     jsonify,
     redirect,
@@ -36,6 +40,7 @@ from projects import (
     _audit,
     _current_user,
     _db,
+    _discard_attachment,
     _forbidden,
     _load_project,
     _notify,
@@ -53,6 +58,8 @@ workflow_bp = Blueprint("workflow", __name__)
 APPROVED_STATUSES = ("approved", "in_progress", "final_submitted", "completed")
 REVIEW_DECISIONS = {"recommend": "pending_approval", "reject": "returned"}
 APPROVAL_DECISIONS = {"approve": "approved", "reject": "rejected"}
+WRITE_TX_BUSY_TIMEOUT_MS = 30000
+WRITE_TX_BEGIN_RETRIES = 8
 
 
 # ------------------------------------------------------------------ 小工具 --
@@ -92,6 +99,41 @@ def _budget_snapshot(conn, project_id: int, budget_total: float) -> tuple[float,
     )
     used = round(used, 2)
     return used, round(float(budget_total) - used, 2)
+
+
+@contextmanager
+def _write_tx():
+    """串行化业务写事务：BEGIN IMMEDIATE 获取写锁，正常提交，异常回滚。
+
+    权限、审批/归档状态与余额校验均必须在事务内重新读取，避免并发请求
+    在检查与写入之间穿插造成超支或已归档数据被改写。
+    """
+    conn = get_connection(current_app.config["DB_PATH"])
+    try:
+        conn.isolation_level = None
+        conn.execute(f"PRAGMA busy_timeout = {WRITE_TX_BUSY_TIMEOUT_MS}")
+        for attempt in range(WRITE_TX_BEGIN_RETRIES):
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                break
+            except sqlite3.OperationalError as exc:
+                message = str(exc).lower()
+                if "locked" not in message and "busy" not in message:
+                    raise
+                if attempt == WRITE_TX_BEGIN_RETRIES - 1:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+        try:
+            yield conn
+            conn.execute("COMMIT")
+        except BaseException:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------- 导师评审 --
@@ -140,7 +182,7 @@ def submit_review(pid: int):
     comment = (request.form.get("comment") or "").strip()
     score_raw = (request.form.get("score") or "").strip()
 
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         reviewer = _current_user(conn)
 
@@ -203,7 +245,7 @@ def approve_project(pid: int):
     decision = (request.form.get("decision") or "approve").strip()
     note = (request.form.get("note") or "").strip()
 
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         admin = _current_user(conn)
 
@@ -216,8 +258,9 @@ def approve_project(pid: int):
             flash("无效的审批结论", "error")
             return redirect(url_for("projects.project_detail", pid=pid))
         if decision == "reject" and not note:
-            flash("「不予立项」必须填写拒绝理由，该理由会随站内通知发送给学生", "error")
-            return redirect(url_for("projects.project_detail", pid=pid))
+            return _state_error(
+                "「不予立项」必须填写拒绝理由，该理由会随站内通知发送给学生"
+            )
 
         new_status = APPROVAL_DECISIONS[decision]
         conn.execute(
@@ -251,7 +294,7 @@ def approve_project(pid: int):
 @role_required("teacher")
 def withdraw_review(pid: int):
     """导师撤回评审：pending_approval / returned → pending_review。"""
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         teacher = _current_user(conn)
 
@@ -295,7 +338,7 @@ def withdraw_review(pid: int):
 @role_required("admin")
 def withdraw_approval(pid: int):
     """管理员撤回终审：approved（无经费、无结题）/ rejected → pending_approval。"""
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         admin = _current_user(conn)
 
@@ -352,7 +395,7 @@ def add_progress(pid: int):
     stage_title = (request.form.get("stage_title") or "").strip()
     content = (request.form.get("content") or "").strip()
 
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         user = _current_user(conn)
 
@@ -387,7 +430,7 @@ def add_expense(pid: int):
     receipt_note = (request.form.get("receipt_note") or "").strip()
     amount_raw = (request.form.get("amount") or "").strip()
 
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         user = _current_user(conn)
 
@@ -440,46 +483,59 @@ def add_expense(pid: int):
 @workflow_bp.route("/projects/<int:pid>/final-submit", methods=["POST"])
 @login_required
 def submit_final(pid: int):
-    with _db() as conn:
-        project = _load_project(conn, pid)
-        user = _current_user(conn)
-
-        if project["leader_id"] != user["id"]:
-            return _forbidden("只有项目负责人可以提交结题报告")
-        if project["status"] != "approved":
-            return _state_error(
-                "仅「已立项」状态的项目可以提交结题报告，当前状态为："
-                + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
-            )
-
-    upload = request.files.get("final_report")
-    if upload is None or not (upload.filename or "").strip():
-        flash("请选择要上传的结题报告文件", "error")
-        return redirect(url_for("projects.project_detail", pid=pid))
-
+    new_path = None
     try:
-        original, data, ext = _prepare_attachment(upload)
-    except ValueError as exc:
-        flash(str(exc), "error")
-        return redirect(url_for("projects.project_detail", pid=pid))
+        with _write_tx() as conn:
+            project = _load_project(conn, pid)
+            user = _current_user(conn)
 
-    relative = _write_attachment(data, ext)
+            if project["leader_id"] != user["id"]:
+                return _forbidden("只有项目负责人可以提交结题报告")
+            if project["status"] != "approved":
+                return _state_error(
+                    "仅「已立项」状态的项目可以提交结题报告，当前状态为："
+                    + PROJECT_STATUS_LABELS.get(project["status"], project["status"])
+                )
 
-    with _db() as conn:
-        conn.execute(
-            """
-            UPDATE projects
-            SET final_report_name = ?, final_report_path = ?, status = 'final_submitted', updated_at = ?
-            WHERE id = ?
-            """,
-            (original, relative, _now(), pid),
-        )
-        _audit(conn, pid, user["id"], "提交结题报告", f"上传结题报告：{original}")
-        _notify_admins(
-            conn,
-            "有待验收的结题项目",
-            f"项目《{project['title']}》已提交结题报告，请前往项目详情页验收。",
-        )
+            upload = request.files.get("final_report")
+            if upload is None or not (upload.filename or "").strip():
+                flash("请选择要上传的结题报告文件", "error")
+                return redirect(url_for("projects.project_detail", pid=pid))
+
+            try:
+                original, data, ext = _prepare_attachment(upload)
+            except ValueError as exc:
+                flash(str(exc), "error")
+                return redirect(url_for("projects.project_detail", pid=pid))
+
+            directory = _upload_dir()
+            relative = _write_attachment(data, ext)
+            new_path = os.path.join(directory, os.path.basename(relative))
+            conn.execute(
+                """
+                UPDATE projects
+                SET final_report_name = ?, final_report_path = ?, status = 'final_submitted', updated_at = ?
+                WHERE id = ?
+                """,
+                (original, relative, _now(), pid),
+            )
+            _audit(conn, pid, user["id"], "提交结题报告", f"上传结题报告：{original}")
+            _notify_admins(
+                conn,
+                "有待验收的结题项目",
+                f"项目《{project['title']}》已提交结题报告，请前往项目详情页验收。",
+            )
+    except Exception as exc:
+        # 只清理由本次请求独占创建且尚未提交的文件，保留退回前的报告。
+        if new_path is not None:
+            _discard_attachment(new_path)
+        if not isinstance(exc, (OSError, sqlite3.Error)):
+            raise
+        current_app.logger.exception("项目 %s 的结题报告保存失败", pid)
+        return render_template(
+            "error.html", code=500, title="结题报告提交失败",
+            message="本次提交未保存，请返回项目详情重新上传结题报告。",
+        ), 500
 
     flash("结题报告已提交，等待管理员验收", "success")
     return redirect(url_for("projects.project_detail", pid=pid))
@@ -514,7 +570,7 @@ def final_review(pid: int):
     decision = (request.form.get("decision") or "pass").strip()
     note = (request.form.get("note") or "").strip()
 
-    with _db() as conn:
+    with _write_tx() as conn:
         project = _load_project(conn, pid)
         admin = _current_user(conn)
 
@@ -648,7 +704,7 @@ def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[l
             "status": "draft",
             "fill": STATUS_COLORS["draft"],
             "href": "/projects?status=draft",
-            "detail": "暂存待完善",
+            "detail": "待完善",
         },
         {
             "key": "pending_review",
@@ -658,7 +714,7 @@ def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[l
             "status": "pending_review",
             "fill": STATUS_COLORS["pending_review"],
             "href": "/projects?status=pending_review",
-            "detail": "待指导教师评阅",
+            "detail": "待评阅",
         },
         {
             "key": "pending_approval",
@@ -668,7 +724,7 @@ def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[l
             "status": "pending_approval",
             "fill": STATUS_COLORS["pending_approval"],
             "href": "/projects?status=pending_approval",
-            "detail": "待核定立项经费",
+            "detail": "待终审",
         },
         {
             "key": "approved",
@@ -678,7 +734,7 @@ def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[l
             "status": "approved",
             "fill": STATUS_COLORS["approved"],
             "href": "/projects?status=approved",
-            "detail": f"已立项 {status_counts.get('approved', 0)} · 待验收 {status_counts.get('final_submitted', 0)}",
+            "detail": "执行中",
         },
         {
             "key": "completed",
@@ -688,7 +744,7 @@ def _build_status_pipeline(status_counts: dict[str, int], total: int) -> tuple[l
             "status": "completed",
             "fill": STATUS_COLORS["completed"],
             "href": "/projects?status=completed",
-            "detail": "验收通过已锁定",
+            "detail": "已归档",
         },
     ]
     exceptions = [

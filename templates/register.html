@@ -35,7 +35,7 @@
           <input class="input{% if field_errors and field_errors.get('student_id') %} is-invalid{% endif %}"
                  type="text" name="student_id" maxlength="12" inputmode="numeric"
                  pattern="\d{12}" value="{{ form.student_id or '' }}"
-                 placeholder="例如 202501020003"
+                 placeholder="请输入 12 位学号"
                  {% if field_errors and field_errors.get('student_id') %}aria-invalid="true" aria-describedby="err-reg-sid"{% endif %}
                  required autofocus>
           {% if field_errors and field_errors.get('student_id') %}
@@ -59,7 +59,7 @@
         <span class="field-label">登录用户名 <em>至少 3 个字符</em></span>
         <input class="input{% if field_errors and field_errors.get('username') %} is-invalid{% endif %}"
                type="text" name="username" autocomplete="username" minlength="3" value="{{ form.username or '' }}"
-               placeholder="例如 student3"
+               placeholder="请输入 3 位以上登录用户名"
                {% if field_errors and field_errors.get('username') %}aria-invalid="true" aria-describedby="err-reg-user"{% endif %}
                required>
         {% if field_errors and field_errors.get('username') %}

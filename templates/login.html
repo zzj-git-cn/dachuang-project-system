@@ -11,12 +11,12 @@
       </div>
       <h1 class="auth-aside-title">大学生创新创业<br>项目管理系统</h1>
       <p class="auth-aside-desc">
-        面向全校师生的创新创业训练计划协作空间，贯通立项申报、导师评阅、过程与经费台账及结题验收全链路。
+        面向全校师生，用于项目申报、导师评审、经费登记和结题验收。
       </p>
       <ol class="auth-flow">
-        <li><span class="auth-flow-num">1</span><span>在线立项与组队协作，内置格式预审与政策问答</span></li>
-        <li><span class="auth-flow-num">2</span><span>指导教师在线打分评阅，学院终审核定项目经费</span></li>
-        <li><span class="auth-flow-num">3</span><span>阶段日志与经费防超支核算，结题归档全程留痕</span></li>
+        <li><span class="auth-flow-num">1</span><span>学生在线组队、填写并提交申报材料</span></li>
+        <li><span class="auth-flow-num">2</span><span>指导教师评审打分，学院终审并核定经费</span></li>
+        <li><span class="auth-flow-num">3</span><span>登记实施进度与经费支出，提交结题验收</span></li>
       </ol>
     </div>
     <p class="auth-aside-foot">广州城市理工学院 · 计算机工程学院</p>
@@ -24,8 +24,8 @@
 
   <section class="auth-main">
     <div class="auth-main-head">
-      <h2 class="auth-main-title">欢迎登录</h2>
-      <p class="auth-main-sub">请使用学生实名账号或教职工账号进入工作台</p>
+      <h2 class="auth-main-title">账号登录</h2>
+      <p class="auth-main-sub">学生请使用实名注册的账号，教师请使用学院分配的账号</p>
     </div>
 
     <form method="post" action="{{ url_for('auth.login') }}" class="form">
@@ -33,7 +33,7 @@
         <span class="field-label">用户名</span>
         <input class="input{% if field_errors and field_errors.get('username') %} is-invalid{% endif %}"
                type="text" name="username" id="username" autocomplete="username"
-               value="{{ username or '' }}" placeholder="请输入用户名（如 student1）"
+               value="{{ username or '' }}" placeholder="请输入登录账号"
                {% if field_errors and field_errors.get('username') %}aria-invalid="true" aria-describedby="err-username"{% endif %}
                required autofocus>
         {% if field_errors and field_errors.get('username') %}
@@ -51,7 +51,7 @@
         <span class="field-error" id="err-password" role="alert">{{ field_errors.password }}</span>
         {% endif %}
       </label>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">进入工作台</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">登录</button>
     </form>
 
     <div class="auth-links">
@@ -62,32 +62,69 @@
     {% if show_demo %}
     <div class="quick-login">
       <div class="quick-title">
-        <span>演示账号一键体验</span>
-        <span class="muted">DACHUANG_DEMO 模式</span>
+        <span>演示账号</span>
+        <span class="muted">点击后自动填入账号密码</span>
       </div>
       <div class="quick-btns">
-        <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">学生负责人 student1</button>
-        <button type="button" class="chip" data-fill-user="student2" data-fill-pass="123456">团队成员 student2</button>
-        <button type="button" class="chip" data-fill-user="teacher1" data-fill-pass="123456">指导教师 teacher1</button>
-        <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">系统管理员 admin</button>
+        <button type="button" class="chip" data-fill-user="student1" data-fill-pass="123456">学生（申报中）</button>
+        <button type="button" class="chip" data-fill-user="student2" data-fill-pass="123456">学生（已立项）</button>
+        <button type="button" class="chip" data-fill-user="teacher1" data-fill-pass="123456">指导教师</button>
+        <button type="button" class="chip" data-fill-user="admin" data-fill-pass="admin123">学院管理员</button>
       </div>
     </div>
     {% endif %}
   </section>
 </div>
 
+{% set _c_name = (contact.get('human_contact_name') or '') | trim %}
+{% set _c_phone = (contact.get('human_contact_phone') or '') | trim %}
+{% set _c_email = (contact.get('human_contact_email') or '') | trim %}
+{% set _c_office = (contact.get('human_contact_office') or '') | trim %}
+{% set _def_name = '创新创业学院教务办（王老师）' %}
+{% set _def_phone = '020-88886666' %}
+{% set _def_email = 'dachuang@gcu.edu.cn' %}
+{% set _def_office = '行政楼 305 室（工作日 9:00-17:00）' %}
+{% set _contact_rows = [
+  ('受理窗口', _c_name, _c_name == _def_name),
+  ('联系电话', _c_phone, _c_phone == _def_phone),
+  ('电子邮箱', _c_email, _c_email == _def_email),
+  ('办公地点', _c_office, _c_office == _def_office),
+] %}
+{% set _ns = namespace(visible=[], has_demo=false) %}
+{% for label, val, is_def in _contact_rows %}
+  {% if val and (not is_def or show_demo) %}
+    {% set _ns.visible = _ns.visible + [(label, val, is_def)] %}
+    {% if is_def %}{% set _ns.has_demo = true %}{% endif %}
+  {% endif %}
+{% endfor %}
+
 <div class="modal" id="forgot-modal" role="dialog" aria-modal="true" aria-labelledby="forgot-modal-title" hidden>
   <div class="modal-card">
     <h3 class="modal-title" id="forgot-modal-title">忘记密码指引</h3>
     <p class="modal-text">
-      账号密码不支持在线自助找回。请携带学生证或工号联系学院管理员核验身份后重置，学生重置后的初始密码为<strong>学号后 6 位</strong>（教职工为 <strong>123456</strong>），登录后请及时修改。
+      账号密码不支持在线自助找回。请携带学生证或校园卡/工号联系所在学院大创管理员核验身份后重置，学生重置后的初始密码为<strong>学号后 6 位</strong>（教职工为 <strong>123456</strong>），登录后请及时修改。
     </p>
-    <ul class="contact-list">
-      <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
-      <li><span>联系电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
-      <li><span>电子邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
-      <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
-    </ul>
+    {% if _ns.visible %}
+      {% if _ns.has_demo %}
+      <p class="notice notice--warn" style="margin-bottom:10px;padding:8px 10px;font-size:12px;">
+        标注「演示示例」的条目为系统默认占位信息，仅供课程演示参考；正式部署后由管理员在系统设置中替换为核实后的校内联系方式。
+      </p>
+      {% endif %}
+      <ul class="contact-list">
+        {% for label, val, is_def in _ns.visible %}
+        <li>
+          <span>{{ label }}{% if is_def %} <em class="tag tag--warn" style="margin-left:4px;font-style:normal;font-size:11px;padding:0 5px;">演示示例</em>{% endif %}</span>
+          <strong>{{ val }}</strong>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <ul class="contact-list">
+        <li><span>受理部门</span><strong>创新创业学院 / 所在学院教务办</strong></li>
+        <li><span>办理方式</span><strong>携带学生证或工号线下核验重置</strong></li>
+        <li><span>咨询途径</span><strong>联系指导教师、辅导员或查校内教务通知</strong></li>
+      </ul>
+    {% endif %}
     <button class="btn btn-primary btn-block" type="button" data-close-modal>我知道了</button>
   </div>
 </div>

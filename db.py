@@ -15,10 +15,20 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+import sys
+import tempfile
 import time
+import urllib.parse
 from datetime import datetime
 
 from werkzeug.security import generate_password_hash
+
+from demo_pdf import (
+    PRESET_FILENAMES,
+    build_demo_pdf,
+    is_legacy_generated_demo_pdf,
+    is_new_preset_pdf,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH_ENV = "DACHUANG_DB_PATH"
@@ -191,6 +201,42 @@ DEMO_USERS = [
     ("admin", "admin123", "admin", None, "创新创业学院管理员", "创新创业学院", 0),
 ]
 
+# 两份演示种子项目的唯一数据源：_seed() 写入数据库，演示 PDF 也从同一份数据取值。
+SEED_PROJECTS = (
+    {
+        "username": "student1",
+        "title": "基于大模型的校园二手书循环交易平台",
+        "category": "创业训练项目",
+        "summary": (
+            "面向校内二手教材流转场景，结合大模型自动生成书况描述与合理定价建议，"
+            "提供以班级为单位的预约撮合、信用评价与线下自提点管理能力，"
+            "目标是降低每学期教材支出并减少纸张浪费。"
+        ),
+        "budget_total": 8000.0,
+        "status": "pending_review",
+        "attachment_name": "立项申报书.pdf",
+        "attachment_path": "uploads/demo_apply_pending.pdf",
+        "created_at": "2026-03-08 10:12:00",
+        "updated_at": "2026-03-08 10:12:00",
+    },
+    {
+        "username": "student2",
+        "title": "智慧农业大棚环境监测与预警系统",
+        "category": "创新训练项目",
+        "summary": (
+            "以低功耗传感器节点采集温湿度、光照与土壤含水率，边缘端完成异常判定，"
+            "通过网关上传至管理端，为小规模种植户提供阈值预警与历史曲线回溯，"
+            "重点解决人工巡棚不及时导致的减产问题。"
+        ),
+        "budget_total": 6400.0,
+        "status": "approved",
+        "attachment_name": "立项申报书.pdf",
+        "attachment_path": "uploads/demo_apply_approved.pdf",
+        "created_at": "2026-03-09 14:05:00",
+        "updated_at": "2026-03-20 09:40:00",
+    },
+)
+
 DEFAULT_SETTINGS = [
     ("ai_mode", "auto"),
     ("ai_api_base", ""),
@@ -209,66 +255,199 @@ _ollama_model_cache: str | None = None
 
 DEFAULT_UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
-DEMO_PDF_SPECS = (
-    (
-        "demo_apply_pending.pdf",
-        [
-            "GCU Innovation & Entrepreneurship Project Proposal (Demo)",
-            "Project: Campus Second-Hand Book Circulation Platform (LLM)",
-            "Leader: 202501020001 | Category: Innovation Training | Budget: 4500 CNY",
-            "Status: Pending Review | Generated automatically by db.init_db().",
-        ],
-    ),
-    (
-        "demo_apply_approved.pdf",
-        [
-            "GCU Innovation & Entrepreneurship Project Proposal (Demo)",
-            "Project: Smart Greenhouse Monitoring & Early Warning System",
-            "Leader: 202501020002 | Category: Innovation Training | Budget: 6400 CNY",
-            "Status: Approved | Generated automatically by db.init_db().",
-        ],
-    ),
-)
+def _open_readonly_db(path: str) -> sqlite3.Connection:
+    """以只读 URI 打开 SQLite，只用于核对演示种子项目记录，不写数据库。"""
+    posix = path.replace("\\", "/")
+    uri = "file:" + urllib.parse.quote(posix, safe="/:") + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
-def _build_demo_pdf(lines: list[str]) -> bytes:
-    """生成规范的单页 PDF 1.4 演示申报书附件（零外部依赖，浏览器与 PDF 阅读器均可直接打开）。"""
-    esc = lambda s: s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-    ops = ["BT", "/F1 13 Tf", "54 760 Td", "20 TL"]
-    for idx, line in enumerate(lines):
-        ops.append(f"({esc(line)}) Tj" if idx == 0 else f"T* ({esc(line)}) Tj")
-    ops.append("ET")
-    stream = "\n".join(ops).encode("latin-1")
-
-    objs = [
-        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
-        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-        f"5 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("latin-1") + stream + b"\nendstream\nendobj\n",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj in objs:
-        offsets.append(len(out))
-        out.extend(obj)
-    xref_pos = len(out)
-    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("latin-1"))
-    for off in offsets[1:]:
-        out.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
-    out.extend(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1"))
-    return bytes(out)
+def _load_demo_project_rows(conn: sqlite3.Connection) -> dict[str, dict]:
+    rows: dict[str, dict] = {}
+    for spec in SEED_PROJECTS:
+        row = conn.execute(
+            """
+            SELECT p.id, p.title, p.category, p.summary, p.budget_total, p.status,
+                   p.attachment_name, p.attachment_path,
+                   u.username AS leader_username, b.name AS batch_name
+            FROM projects p
+            JOIN users u ON u.id = p.leader_id
+            JOIN batches b ON b.id = p.batch_id
+            WHERE p.attachment_path = ?
+            ORDER BY p.id
+            LIMIT 1
+            """,
+            (spec["attachment_path"],),
+        ).fetchone()
+        if row is not None:
+            rows[spec["attachment_path"]] = dict(row)
+    return rows
 
 
-def ensure_demo_uploads(upload_dir: str | None = None) -> None:
-    """幂等补齐种子项目引用的示例 PDF 附件，防止冷启动或演示点击下载报文件缺失。"""
-    target_dir = upload_dir or DEFAULT_UPLOAD_DIR
+def _is_seed_project_row(row: dict, spec: dict) -> bool:
+    """数据库记录是否仍与原始演示种子项目完全一致（用于缺失文件的生成判定）。"""
+    try:
+        budget_match = abs(float(row.get("budget_total") or 0) - float(spec["budget_total"])) < 0.005
+    except (TypeError, ValueError):
+        budget_match = False
+    return (
+        row.get("leader_username") == spec["username"]
+        and row.get("title") == spec["title"]
+        and row.get("category") == spec["category"]
+        and row.get("summary") == spec["summary"]
+        and budget_match
+        and row.get("status") == spec["status"]
+        and row.get("attachment_name") == spec["attachment_name"]
+        and row.get("attachment_path") == spec["attachment_path"]
+    )
+
+
+def _atomic_write_bytes(path: str, data: bytes) -> None:
+    """同目录临时文件 + fsync + os.replace，失败时清理临时文件且不破坏原文件。"""
+    absolute = os.path.abspath(path)
+    directory = os.path.dirname(absolute) or "."
+    fd, tmp_path = tempfile.mkstemp(
+        prefix="." + os.path.basename(absolute) + ".", suffix=".tmp", dir=directory
+    )
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, absolute)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _create_legacy_backup(target_path: str, old_data: bytes) -> str:
+    """覆盖旧预置 PDF 前保留可回溯备份；已有同内容备份时直接复用。"""
+    base = target_path + ".bak"
+    for idx in range(100):
+        candidate = base if idx == 0 else f"{base}.{idx}"
+        if os.path.exists(candidate):
+            try:
+                with open(candidate, "rb") as fh:
+                    if fh.read() == old_data:
+                        return candidate
+            except OSError:
+                pass
+            continue
+        _atomic_write_bytes(candidate, old_data)
+        return candidate
+    raise RuntimeError("旧预置 PDF 备份数量过多，已停止升级")
+
+
+def ensure_demo_uploads(
+    upload_dir: str | os.PathLike | None = None, db_path: str | None = None
+) -> dict:
+    """幂等生成/升级两份预置演示 PDF，并返回处理报告。
+
+    - 文件不存在：仅当数据库对应记录仍是原始演示种子项目时生成；
+    - 文件已是当前版本：保持不变；
+    - 文件明确匹配旧版自动生成预置 PDF 且数据库存在对应项目：先备份再原子升级；
+    - 其它任何文件（用户上传/替换/无法确认）：一律跳过并报告，绝不覆盖。
+    """
+    target_dir = os.fspath(upload_dir) if upload_dir is not None else DEFAULT_UPLOAD_DIR
     os.makedirs(target_dir, exist_ok=True)
-    for filename, lines in DEMO_PDF_SPECS:
-        fp = os.path.join(target_dir, filename)
-        if not os.path.exists(fp):
-            with open(fp, "wb") as fh:
-                fh.write(_build_demo_pdf(lines))
+    report: dict[str, list[dict]] = {
+        "generated": [],
+        "upgraded": [],
+        "unchanged": [],
+        "skipped": [],
+        "failed": [],
+    }
+
+    resolved_db = resolve_db_path(db_path)
+    rows: dict[str, dict] = {}
+    db_error = ""
+    try:
+        conn = _open_readonly_db(resolved_db)
+        try:
+            rows = _load_demo_project_rows(conn)
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError) as exc:
+        db_error = f"{type(exc).__name__}: {exc}"
+
+    for spec in SEED_PROJECTS:
+        attachment_path = spec["attachment_path"]
+        filename = attachment_path.rsplit("/", 1)[-1]
+        if filename not in PRESET_FILENAMES:
+            continue
+        target_path = os.path.join(target_dir, filename)
+        row = rows.get(attachment_path)
+        backup_path: str | None = None
+        try:
+            if os.path.exists(target_path):
+                with open(target_path, "rb") as fh:
+                    existing = fh.read()
+            else:
+                existing = None
+
+            if existing is None:
+                if row is None:
+                    reason = "未找到对应演示项目数据库记录" + (f"（{db_error}）" if db_error else "")
+                    report["skipped"].append({"filename": filename, "reason": reason})
+                    print(f"[演示附件] 跳过 {filename}：{reason}，未生成", file=sys.stderr)
+                    continue
+                if not _is_seed_project_row(row, spec):
+                    reason = "数据库对应项目已不是原始演示种子项目"
+                    report["skipped"].append({"filename": filename, "reason": reason})
+                    print(f"[演示附件] 跳过 {filename}：{reason}，未生成", file=sys.stderr)
+                    continue
+                data = build_demo_pdf(row)
+                if not is_new_preset_pdf(data):
+                    raise RuntimeError("生成的 PDF 未包含当前预置版本标记")
+                _atomic_write_bytes(target_path, data)
+                report["generated"].append({"filename": filename, "path": target_path})
+                continue
+
+            if is_new_preset_pdf(existing):
+                report["unchanged"].append({"filename": filename})
+                continue
+
+            if is_legacy_generated_demo_pdf(filename, existing):
+                if row is None:
+                    reason = "旧预置 PDF 找不到对应数据库项目记录，无法确认"
+                    report["skipped"].append({"filename": filename, "reason": reason})
+                    print(f"[演示附件] 跳过 {filename}：{reason}，未覆盖", file=sys.stderr)
+                    continue
+                data = build_demo_pdf(row)
+                if not is_new_preset_pdf(data):
+                    raise RuntimeError("生成的 PDF 未包含当前预置版本标记")
+                backup_path = _create_legacy_backup(target_path, existing)
+                _atomic_write_bytes(target_path, data)
+                report["upgraded"].append(
+                    {"filename": filename, "path": target_path, "backup": backup_path}
+                )
+                print(
+                    f"[演示附件] 已升级 {filename}（旧文件备份：{backup_path}）",
+                    file=sys.stderr,
+                )
+                continue
+
+            reason = "文件内容不是旧版预置 PDF，也不是当前预置版本，无法确认"
+            report["skipped"].append({"filename": filename, "reason": reason})
+            print(f"[演示附件] 跳过 {filename}：{reason}，保持原样", file=sys.stderr)
+        except Exception as exc:
+            entry = {
+                "filename": filename,
+                "error": f"{type(exc).__name__}: {exc}",
+                "backup": backup_path,
+            }
+            report["failed"].append(entry)
+            print(
+                f"[演示附件] 处理失败 {filename}：{type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+
+    return report
 
 
 def detect_ollama_model() -> str:
@@ -337,8 +516,14 @@ def get_connection(db_path: str | None = None) -> sqlite3.Connection:
 # -------------------------------------------------------------------- 建库 --
 
 
-def init_db(db_path: str | None = None) -> str:
-    """建表、建索引，空库时写入演示种子数据。返回实际使用的数据库路径。"""
+def init_db(
+    db_path: str | None = None, upload_dir: str | os.PathLike | None = None
+) -> str:
+    """建表、建索引，空库时写入演示种子数据。返回实际使用的数据库路径。
+
+    upload_dir 显式传入时，初始化后会在这份目录生成两份中文演示 PDF；
+    未传入时仅在默认演示库路径下自动处理项目 uploads/，避免临时库污染真实目录。
+    """
     path = resolve_db_path(db_path)
     parent = os.path.dirname(path)
     if parent:
@@ -361,9 +546,11 @@ def init_db(db_path: str | None = None) -> str:
     finally:
         conn.close()
 
-    # 仅在初始化默认演示库时自动补齐种子附件，避免测试临时库写入项目 uploads/
-    if db_path is None and not os.environ.get(DB_PATH_ENV):
-        ensure_demo_uploads()
+    # 仅在初始化默认演示库或显式指定附件目录时自动处理种子附件，避免测试临时库写入项目 uploads/
+    if upload_dir is not None:
+        ensure_demo_uploads(upload_dir, db_path=path)
+    elif db_path is None and not os.environ.get(DB_PATH_ENV):
+        ensure_demo_uploads(db_path=path)
 
     return path
 
@@ -427,61 +614,35 @@ def _seed(conn: sqlite3.Connection) -> None:
         "SELECT id FROM batches WHERE name = ?", (BATCH_NAME,)
     ).fetchone()["id"]
 
-    # ---- 项目 1：待评审 ----
-    project_review_id = conn.execute(
-        """
-        INSERT INTO projects
-            (batch_id, leader_id, title, category, summary, budget_total, status,
-             attachment_name, attachment_path, final_report_name, final_report_path,
-             created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            batch_id,
-            user_id["student1"],
-            "基于大模型的校园二手书循环交易平台",
-            "创业训练项目",
-            "面向校内二手教材流转场景，结合大模型自动生成书况描述与合理定价建议，"
-            "提供以班级为单位的预约撮合、信用评价与线下自提点管理能力，"
-            "目标是降低每学期教材支出并减少纸张浪费。",
-            8000.0,
-            "pending_review",
-            "立项申报书.pdf",
-            "uploads/demo_apply_pending.pdf",
-            None,
-            None,
-            "2026-03-08 10:12:00",
-            "2026-03-08 10:12:00",
-        ),
-    ).lastrowid
-
-    # ---- 项目 2：已立项，带进度日志与经费支出 ----
-    project_approved_id = conn.execute(
-        """
-        INSERT INTO projects
-            (batch_id, leader_id, title, category, summary, budget_total, status,
-             attachment_name, attachment_path, final_report_name, final_report_path,
-             created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            batch_id,
-            user_id["student2"],
-            "智慧农业大棚环境监测与预警系统",
-            "创新训练项目",
-            "以低功耗传感器节点采集温湿度、光照与土壤含水率，边缘端完成异常判定，"
-            "通过网关上传至管理端，为小规模种植户提供阈值预警与历史曲线回溯，"
-            "重点解决人工巡棚不及时导致的减产问题。",
-            6400.0,
-            "approved",
-            "立项申报书.pdf",
-            "uploads/demo_apply_approved.pdf",
-            None,
-            None,
-            "2026-03-09 14:05:00",
-            "2026-03-20 09:40:00",
-        ),
-    ).lastrowid
+    # ---- 两份演示种子项目：统一从 SEED_PROJECTS 写入 ----
+    project_ids: dict[str, int] = {}
+    for spec in SEED_PROJECTS:
+        project_ids[spec["attachment_path"]] = conn.execute(
+            """
+            INSERT INTO projects
+                (batch_id, leader_id, title, category, summary, budget_total, status,
+                 attachment_name, attachment_path, final_report_name, final_report_path,
+                 created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                batch_id,
+                user_id[spec["username"]],
+                spec["title"],
+                spec["category"],
+                spec["summary"],
+                spec["budget_total"],
+                spec["status"],
+                spec["attachment_name"],
+                spec["attachment_path"],
+                None,
+                None,
+                spec["created_at"],
+                spec["updated_at"],
+            ),
+        ).lastrowid
+    project_review_id = project_ids["uploads/demo_apply_pending.pdf"]
+    project_approved_id = project_ids["uploads/demo_apply_approved.pdf"]
 
     conn.executemany(
         """
@@ -491,7 +652,7 @@ def _seed(conn: sqlite3.Connection) -> None:
         """,
         [
             (project_review_id, user_id["student1"], "202501020001", "郑梓健", "负责人", "accepted", "2026-03-08 10:12:00"),
-            (project_review_id, user_id["student2"], "202501020002", "骆明皓", "成员", "accepted", "2026-03-08 10:15:00"),
+            (project_review_id, None, "202501020004", "蔡坤", "成员", "accepted", "2026-03-08 10:15:00"),
             (project_review_id, None, "202501020007", "陆明轩", "成员", "pending", "2026-03-08 10:16:00"),
             (project_approved_id, user_id["student2"], "202501020002", "骆明皓", "负责人", "accepted", "2026-03-09 14:05:00"),
             (project_approved_id, None, "202501020003", "王梓聪", "成员", "accepted", "2026-03-09 14:20:00"),

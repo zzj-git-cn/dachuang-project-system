@@ -5,9 +5,9 @@
 <div class="page-hero">
   <div>
     <h1 class="page-title">AI 政策答疑</h1>
-    <p class="page-sub">覆盖申报材料、流程节点、团队组建与经费报销问题；超出政策范围时自动提供教务人工窗口</p>
+    <p class="page-sub">可查询申报材料、流程节点、团队组建与经费报销问题；超出范围时转为人工咨询指引</p>
   </div>
-  <span class="tag tag--purple">政策知识库 · {{ faq_count }} 条</span>
+  <span class="tag tag--purple">内置政策条目 {{ faq_count }} 条</span>
 </div>
 {% endblock %}
 
@@ -30,13 +30,8 @@
     </section>
 
     <section class="card card--plain">
-      <h2 class="card-title">教务人工窗口</h2>
-      <ul class="contact-list contact-list--stacked contact-list--compact">
-        <li><span>联系人</span><strong>{{ contact.name or '创新创业学院教务办' }}</strong></li>
-        <li><span>电话</span><strong>{{ contact.phone or '—' }}</strong></li>
-        <li><span>邮箱</span><strong>{{ contact.email or '—' }}</strong></li>
-        <li><span>办公地点</span><strong>{{ contact.office or '—' }}</strong></li>
-      </ul>
+      <h2 class="card-title">人工咨询指引</h2>
+      <p class="muted small">系统只回答内置政策范围内的问题。账号核验、个别特殊情况或知识库未覆盖的事项，请联系创新创业学院教务办或系统管理员确认。</p>
     </section>
   </aside>
 
@@ -44,7 +39,7 @@
     <div class="chat-head">
       <div class="chat-head-left">
         <span class="chat-head-title">政策问答对话</span>
-        <span class="mode-badge mode-local" id="qa-mode">内置智能引擎</span>
+        <span class="mode-badge mode-local" id="qa-mode">等待提问</span>
       </div>
       <button type="button" class="btn btn-sm btn-outline" id="qa-clear">清空记录</button>
     </div>
@@ -52,13 +47,7 @@
     <div class="chat-stream" id="chat-stream" aria-live="polite">
       <div class="chat-msg chat-msg--bot">
         <div class="chat-meta"><span>大创政策助手</span></div>
-        <div class="chat-bubble">您好！您可以点击下方热门问题快速了解，或直接在输入框提问。
-          <div class="chat-starters">
-            <button type="button" class="chat-starter-btn" data-starter="项目申报的完整流程是什么？">申报完整流程</button>
-            <button type="button" class="chat-starter-btn" data-starter="团队成员最多几人，怎么邀请？">团队人数与邀请</button>
-            <button type="button" class="chat-starter-btn" data-starter="经费预算表怎么填？">经费预算填报</button>
-          </div>
-        </div>
+        <div class="chat-bubble">您好！您可以点击下方热门问题快速了解，或直接在输入框提问。回答会标明依据和来源。<div class="chat-starters"><button type="button" class="chat-starter-btn" data-starter="项目申报的完整流程是什么？">申报完整流程</button><button type="button" class="chat-starter-btn" data-starter="团队成员最多几人，怎么邀请？">团队人数与邀请</button><button type="button" class="chat-starter-btn" data-starter="经费预算表怎么填？">经费预算填报</button></div></div>
       </div>
     </div>
 
@@ -87,7 +76,7 @@
   var abortBtn = $('qa-abort');
   var clearBtn = $('qa-clear');
   var activeCategory = tabs.length ? tabs[0].dataset.category : '';
-  var activeController = null;
+  var activeRequest = null;
   var hasUserTurns = false;
 
   function esc(value) {
@@ -112,42 +101,69 @@
     scrollBottom();
   }
 
+  function setMode(label, mode) {
+    $('qa-mode').textContent = label;
+    $('qa-mode').className = 'mode-badge mode-' + (mode || 'local');
+  }
+
+  function finishRequest() {
+    if (activeRequest) { activeRequest.pending.remove(); }
+    activeRequest = null;
+    submitBtn.disabled = false;
+    submitBtn.textContent = '发送';
+    if (abortBtn) { abortBtn.hidden = true; }
+  }
+
+  function resetRequest() {
+    if (activeRequest && activeRequest.controller) { activeRequest.controller.abort(); }
+    finishRequest();
+    setMode('等待提问');
+  }
+
   function appendBot(data) {
     var wrap = document.createElement('div');
     wrap.className = 'chat-msg chat-msg--bot';
 
-    var modeBadge = $('qa-mode');
-    modeBadge.textContent = data.mode_label || '内置智能引擎';
-    modeBadge.className = 'mode-badge mode-' + (data.mode || 'local');
+    var sourceLabel = data.source || data.mode_label || '内置知识库';
+    setMode(sourceLabel, data.mode);
 
     var meta = '<div class="chat-meta"><span>大创政策助手</span>'
       + '<span class="mode-badge mode-' + esc(data.mode || 'local') + '">'
-      + esc(data.mode_label || '内置智能引擎') + '</span></div>';
+      + esc(sourceLabel) + '</span></div>';
 
     var inner = '<div class="chat-bubble">' + esc(data.answer || data.error || '暂时无法回答，请稍后重试。');
-    if (data.matched) {
-      var matchMeta = '参考条目：' + esc(data.matched);
-      if (typeof data.confidence === 'number') {
-        matchMeta += '（BM25 混合置信度 ' + data.confidence + '）';
-      }
-      inner += '<div class="chat-match">' + matchMeta + '</div>';
+    inner += '<div class="chat-match">依据：' + esc(data.basis || data.matched || '未命中可引用的政策条目') + '</div>';
+    var sourceNote = data.model_unavailable ? '（本地模型暂不可用）' : '';
+    inner += '<div class="chat-match">来源：' + esc(sourceLabel) + sourceNote + '</div>';
+    if (data.evidence && data.evidence !== data.answer) {
+      inner += '<div class="chat-match">参考条款：' + esc(data.evidence) + '</div>';
     }
-    if (data.fallback_notice) {
+    if (!data.handoff && data.fallback_notice) {
       inner += '<div class="chat-notice">' + esc(data.fallback_notice) + '</div>';
     }
+
+    var diag = [];
+    if (typeof data.confidence === 'number') {
+      diag.push('BM25 混合置信度：' + data.confidence);
+    }
+    if (data.retrieval_method) {
+      diag.push('检索方式：' + data.retrieval_method);
+    }
+    if (data.handoff && data.fallback_notice) {
+      diag.push('诊断说明：' + data.fallback_notice);
+    }
+    if (diag.length) {
+      inner += '<details class="chat-notice"><summary>技术分值与诊断</summary><div>'
+        + diag.map(function (line) { return esc(line); }).join('<br>')
+        + '</div></details>';
+    }
+
     if (data.handoff) {
-      var c = data.contact || {};
       inner += '<div class="handoff-card">'
         + '<div class="handoff-head"><span class="handoff-icon">!</span><div>'
-        + '<strong>已转接人工咨询</strong>'
-        + '<span class="muted small">该问题需教务办老师核实确认，请通过以下方式联系</span>'
-        + '</div></div>'
-        + '<ul class="contact-list contact-list--stacked">'
-        + '<li><span>联系人</span><strong>' + esc(c.name || '—') + '</strong></li>'
-        + '<li><span>电话</span><strong>' + esc(c.phone || '—') + '</strong></li>'
-        + '<li><span>邮箱</span><strong>' + esc(c.email || '—') + '</strong></li>'
-        + '<li><span>办公地点</span><strong>' + esc(c.office || '—') + '</strong></li>'
-        + '</ul></div>';
+        + '<strong>已转人工咨询</strong>'
+        + '<span class="muted small">' + esc(data.human_guide || '请联系创新创业学院教务办或系统管理员确认。') + '</span>'
+        + '</div></div></div>';
     }
     inner += '</div>';
 
@@ -179,6 +195,7 @@
       t.setAttribute('aria-selected', active ? 'true' : 'false');
       t.tabIndex = active ? 0 : -1;
     });
+    if (activeCategory !== tab.dataset.category) { resetRequest(); }
     activeCategory = tab.dataset.category;
     renderQuick();
   }
@@ -201,12 +218,15 @@
 
   if (abortBtn) {
     abortBtn.addEventListener('click', function () {
-      if (activeController) { activeController.abort(); }
+      if (!activeRequest) { return; }
+      resetRequest();
+      appendBot({ answer: '已中止本次生成，您可以修改问题后重新发送。', source: '已中止', basis: '用户中止' });
     });
   }
 
   function ask(question) {
-    if (activeController) { activeController.abort(); }
+    resetRequest();
+    setMode('正在回复…');
     hasUserTurns = true;
     appendUser(question);
     submitBtn.disabled = true;
@@ -220,33 +240,31 @@
     scrollBottom();
 
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    activeController = controller;
+    var current = { controller: controller, pending: pending };
+    activeRequest = current;
 
     fetch('{{ url_for("ai.api_qa") }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ question: question, category: activeCategory }),
       signal: controller ? controller.signal : undefined
-    }).then(function (r) { return r.json(); })
-      .then(function (data) {
-        pending.remove();
-        appendBot(data);
-      })
-      .catch(function (err) {
-        pending.remove();
-        if (err && err.name === 'AbortError') {
-          appendBot({ answer: '已中止本次生成，您可以修改问题后重新发送。', mode: 'local', mode_label: '已中止' });
-        } else {
-          appendBot({ answer: '服务暂时不可用，请稍后重试。', mode: 'local', mode_label: '内置智能引擎' });
-        }
-      })
-      .finally(function () {
-        if (activeController === controller) { activeController = null; }
-        submitBtn.disabled = false;
-        submitBtn.textContent = '发送';
-        if (abortBtn) { abortBtn.hidden = true; }
-        input.focus();
-      });
+    }).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status); }
+      return r.json();
+    }).then(function (data) {
+      if (activeRequest !== current) { return; }
+      if (!data.ok) { throw new Error('QA failed'); }
+      pending.remove();
+      appendBot(data);
+    }).catch(function () {
+      if (activeRequest !== current) { return; }
+      pending.remove();
+      appendBot({ answer: '服务暂时不可用，请稍后重试。', source: '请求失败', basis: '未获取到答复' });
+    }).finally(function () {
+      if (activeRequest !== current) { return; }
+      finishRequest();
+      input.focus();
+    });
   }
 
   form.addEventListener('submit', function (event) {
@@ -261,7 +279,7 @@
     if (hasUserTurns && !confirm('确定清空当前全部对话记录吗？清空后无法恢复。')) {
       return;
     }
-    if (activeController) { activeController.abort(); }
+    resetRequest();
     hasUserTurns = false;
     stream.innerHTML = '<div class="chat-msg chat-msg--bot">'
       + '<div class="chat-meta"><span>大创政策助手</span></div>'

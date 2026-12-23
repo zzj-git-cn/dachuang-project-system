@@ -47,9 +47,10 @@ ai_bp = Blueprint("ai", __name__)
 
 MODE_LABELS = {
     "cloud": "在线大模型",
-    "ollama": "本地 Ollama 大模型",
-    "local": "内置智能引擎",
+    "ollama": "本地大模型",
+    "local": "内置知识库",
 }
+LOCAL_RULE_LABEL = "内置表单规则"
 AI_MODES = ("auto", "ollama_only", "local_only")
 AI_MODE_TITLES = {
     "auto": "自动三级降级（云端 → 本地 Ollama → 内置规则）",
@@ -57,8 +58,10 @@ AI_MODE_TITLES = {
     "local_only": "仅使用内置规则 / 知识库",
 }
 NEED_HUMAN_MARK = "[NEED_HUMAN]"
-CLOUD_TIMEOUT = 12.0
-OLLAMA_TIMEOUT = 15.0
+CLOUD_TIMEOUT = 6.0
+OLLAMA_TIMEOUT = 13.0
+PROBE_TIMEOUT = 1.0
+HUMAN_GUIDE = "如需进一步确认，请联系创新创业学院教务办或系统管理员。"
 
 PRESETS = {
     "deepseek": {"base": "https://api.deepseek.com/v1", "model": "deepseek-chat"},
@@ -81,15 +84,12 @@ def _db():
 
 def load_settings() -> dict[str, str]:
     """读取 system_settings，并用当前版本默认值补齐缺失键。"""
-    defaults = {
-        key: (detect_ollama_model() if key == "ollama_model" else value)
-        for key, value in DEFAULT_SETTINGS
-    }
     with _db() as conn:
         rows = conn.execute("SELECT key, value FROM system_settings").fetchall()
     data = {row["key"]: row["value"] for row in rows}
-    for key, value in defaults.items():
-        data.setdefault(key, value)
+    for key, value in DEFAULT_SETTINGS:
+        if key not in data:
+            data[key] = detect_ollama_model() if key == "ollama_model" else value
     return data
 
 
@@ -124,19 +124,45 @@ def strip_reasoning(text: str) -> str:
 # ------------------------------------------------------------ 三级调用器 --
 
 
+def _origin_from_base(base_url: str) -> str:
+    base = (base_url or "").strip().rstrip("/")
+    if base.endswith("/v1"):
+        return base[:-3]
+    return base
+
+
+def _probe_http(url: str, timeout: float = PROBE_TIMEOUT) -> bool:
+    """短超时探测本机或已配置接口是否可达，避免生成请求空等。"""
+    if not url:
+        return False
+    request_obj = urllib.request.Request(url, method="GET")
+    try:
+        with urllib.request.urlopen(request_obj, timeout=timeout) as response:
+            return 200 <= getattr(response, "status", 200) < 500
+    except Exception:
+        return False
+
+
+def _probe_ollama(base_url: str) -> bool:
+    origin = _origin_from_base(base_url)
+    base = (base_url or "").strip().rstrip("/")
+    return _probe_http(origin + "/api/tags") or _probe_http(base + "/models")
+
+
 def _call_openai_compat(
     base_url: str,
     api_key: str,
     model: str,
     messages: list[dict],
     timeout: float = CLOUD_TIMEOUT,
+    extra: dict | None = None,
 ) -> str:
     """调用任意 OpenAI 兼容的 /chat/completions 接口。"""
     url = base_url.rstrip("/") + "/chat/completions"
-    payload = json.dumps(
-        {"model": model, "messages": messages, "temperature": 0.4, "stream": False},
-        ensure_ascii=False,
-    ).encode("utf-8")
+    body = {"model": model, "messages": messages, "temperature": 0.4, "stream": False}
+    if extra:
+        body.update(extra)
+    payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
 
     request_obj = urllib.request.Request(url, data=payload, method="POST")
     request_obj.add_header("Content-Type", "application/json")
@@ -151,7 +177,9 @@ def _call_openai_compat(
     content = ""
     if choices:
         content = (choices[0].get("message") or {}).get("content") or ""
-    return strip_reasoning(content)
+    text = strip_reasoning(content)
+    # 有些兼容接口只返回零宽字符或 BOM，不能将空白正文标为模型成功。
+    return text if re.search(r"[^\s\u200b-\u200f\u2060\ufeff]", text) else ""
 
 
 def _try_cloud(settings: dict[str, str], messages: list[dict]) -> tuple[str | None, str]:
@@ -174,14 +202,18 @@ def _try_ollama(settings: dict[str, str], messages: list[dict]) -> tuple[str | N
     base = (settings.get("ollama_base") or "").strip()
     model = (settings.get("ollama_model") or "").strip()
     if not base or not model:
-        return None, "本地 Ollama 未配置"
+        return None, "本地模型未配置"
+    if not _probe_ollama(base):
+        return None, "本地模型不可用"
     try:
-        text = _call_openai_compat(base, "ollama", model, messages, OLLAMA_TIMEOUT)
+        text = _call_openai_compat(
+            base, "ollama", model, messages, OLLAMA_TIMEOUT, extra={"think": False}
+        )
         if text:
             return text, ""
         return None, "本地模型暂未返回内容"
     except Exception:
-        return None, "本机 Ollama 暂未响应"
+        return None, "本地模型暂未响应"
 
 
 def generate_reply(
@@ -196,7 +228,7 @@ def generate_reply(
     reasons: list[str] = []
 
     if mode == "local_only":
-        return None, "local", "管理员已设置「仅内置规则库」，本次由内置引擎直接作答。"
+        return None, "local", "当前为仅内置模式，本次未调用大模型，由内置知识库或表单规则作答。"
 
     if mode == "auto":
         text, reason = _try_cloud(settings, messages)
@@ -209,11 +241,11 @@ def generate_reply(
         return text, "ollama", ""
 
     if mode == "ollama_only":
-        return None, "local", f"{reason}，已降级为内置智能引擎。"
+        return None, "local", f"仅模型模式失败：{reason}。已改用内置知识库或表单规则作答。"
 
     reasons.append(reason)
     detail = "；".join(r for r in reasons if r)
-    return None, "local", f"{detail}，已无缝降级为内置智能引擎。"
+    return None, "local", f"{detail}。已改用内置知识库或表单规则作答。"
 
 
 # ------------------------------------------------------------ 规则体检引擎 --
@@ -400,10 +432,26 @@ PRECHECK_SYSTEM_PROMPT = (
 )
 
 
+def build_local_deep_advice(data: dict, rules: dict | None = None) -> str:
+    """根据表单字段与规则体检结果生成本地申报建议，不调用大模型。"""
+    rules = rules or run_precheck_rules(data)
+    lines: list[str] = []
+    for item in rules.get("items", []):
+        if item.get("status") != "pass" and item.get("advice"):
+            lines.append(item["advice"])
+    missing = [d["label"] for d in rules.get("rubric_dims", []) if not d.get("covered")]
+    if missing:
+        lines.append("项目简介建议补齐这些要素：" + "、".join(missing) + "。")
+    if not lines:
+        lines.append("当前表单规范项已达标，建议再核对申报书正文的论证是否完整、经费测算是否与进度安排一致。")
+    numbered = [f"{idx}. {text}" for idx, text in enumerate(lines[:4], start=1)]
+    return "\n".join(numbered)
+
+
 def ai_polish_advice(
     data: dict, settings: dict, rules: dict | None = None
 ) -> tuple[str | None, str, str]:
-    """注入解析式量规诊断结果并调用三级引擎生成形成性建议，失败时静默返回 None。"""
+    """注入解析式量规诊断结果并调用三级引擎生成形成性建议；失败时回落表单规则正文。"""
     summary = (data.get("summary") or "")[:600]
     rubric_lines = ""
     if rules:
@@ -435,7 +483,11 @@ def ai_polish_advice(
     text, mode, notice = generate_reply(messages, settings)
     if text:
         return text, mode, ""
-    return None, mode, notice
+    local_text = build_local_deep_advice(data, rules)
+    local_notice = notice or "本次依据表单规则生成建议，未使用大模型。"
+    if "表单规则" not in local_notice and "内置" not in local_notice:
+        local_notice = local_notice.rstrip("。") + "。本次建议来自表单规则，不是大模型输出。"
+    return local_text, "local", local_notice
 
 
 # ------------------------------------------------------------ 政策 FAQ 库 --
@@ -570,8 +622,8 @@ FAQ = [
     {
         "id": 18, "category": "other",
         "question": "还有其他问题该找谁？",
-        "answer": "请联系创新创业学院教务办，工作时间为工作日 9:00–17:00；"
-                  "具体联系人、电话、邮箱与办公地点见本页「人工联系方式」卡片。",
+        "answer": "请联系创新创业学院教务办或系统管理员进行人工咨询。"
+                  "具体受理安排以学院通知为准，本页仅提供咨询指引。",
         "keywords": ["联系", "转人工", "老师", "咨询", "电话", "邮箱", "找谁"],
     },
     {
@@ -787,15 +839,19 @@ def api_precheck():
 
         rules = run_precheck_rules(data)
         ai_advice = None
-        mode, mode_label, notice = "local", MODE_LABELS["local"], ""
+        mode, mode_label, notice = "local", LOCAL_RULE_LABEL, ""
 
         if payload.get("deep"):
             ai_advice, mode, notice = ai_polish_advice(data, settings, rules)
-            mode_label = MODE_LABELS.get(mode, MODE_LABELS["local"])
+            mode_label = LOCAL_RULE_LABEL if mode == "local" else MODE_LABELS.get(mode, LOCAL_RULE_LABEL)
             if notice is None:
                 notice = ""
+            source = mode_label
+            basis = "表单字段与 6 项规范、5 维量规体检结果"
         else:
-            notice = "当前为快速体检（仅内置 6 项规范与 5 维量规）。点击「获取大模型深度建议」可生成针对性润色意见。"
+            notice = "当前为快速体检（仅内置 6 项规范与 5 维量规）。点击「获取申报建议」可生成针对性修改意见。"
+            source = LOCAL_RULE_LABEL
+            basis = "表单字段与内置规范规则"
 
         return jsonify(
             {
@@ -811,6 +867,8 @@ def api_precheck():
                 "mode_label": mode_label,
                 "fallback_notice": notice,
                 "batch_name": rules["batch_name"],
+                "source": source,
+                "basis": basis,
             }
         )
     except Exception as exc:  # 兜底：绝不让前端拿到 500
@@ -857,6 +915,9 @@ def api_qa():
             "mode_label": MODE_LABELS.get(mode, MODE_LABELS["local"]),
             "fallback_notice": notice,
             "contact": contact,
+            "source": MODE_LABELS.get(mode, MODE_LABELS["local"]),
+            "basis": "问题超出可自动作答范围，需人工确认",
+            "human_guide": HUMAN_GUIDE,
         }
         if confidence is not None:
             body["confidence"] = round(confidence, 2)
@@ -870,7 +931,7 @@ def api_qa():
         if any(intent in lowered for intent in HANDOFF_INTENTS):
             return jsonify(
                 handoff(
-                    "该问题涉及个人账号或需要人工判断，AI 不作推断。已为你转接人工咨询。"
+                    "该问题涉及个人账号或需要人工判断，系统不作推断。" + HUMAN_GUIDE
                 )
             )
 
@@ -880,8 +941,8 @@ def api_qa():
         if best_entry is None or best_score < QA_THRESHOLD:
             return jsonify(
                 handoff(
-                    "抱歉，这个问题不在内置的大创政策知识库范围内，为避免误导，我不会给出猜测性回答。"
-                    "请通过下方人工联系方式咨询教务办老师。",
+                    "抱歉，这个问题不在内置的大创政策知识库范围内，为避免误导，系统不会给出猜测性回答。"
+                    + HUMAN_GUIDE,
                     "local",
                     f"前置检索置信度 {best_score:.2f} 低于阈值 {QA_THRESHOLD:.1f}，已直接拦截转人工（未调用大模型）。",
                     confidence=best_score,
@@ -907,29 +968,35 @@ def api_qa():
                 cleaned = text.replace(NEED_HUMAN_MARK, "").strip()
                 return jsonify(
                     handoff(
-                        cleaned or "该问题需要人工确认，已为你转接人工咨询。",
+                        cleaned or ("该问题需要人工确认。" + HUMAN_GUIDE),
                         mode,
                         "大模型判断该问题超出可答范围，已自动转人工。",
                         confidence=best_score,
                         retrieval_method="BM25+CharBigram RAG",
                     )
                 )
+            source_label = MODE_LABELS.get(mode, MODE_LABELS["local"])
             return jsonify(
                 {
                     "ok": True,
                     "answer": text,
                     "handoff": False,
                     "mode": mode,
-                    "mode_label": MODE_LABELS.get(mode, MODE_LABELS["local"]),
+                    "mode_label": source_label,
                     "fallback_notice": "",
                     "matched": best_entry["question"],
                     "confidence": round(best_score, 2),
                     "retrieval_method": "BM25+CharBigram RAG",
                     "contact": contact,
+                    "source": source_label,
+                    "basis": best_entry["question"],
+                    "evidence": best_entry["answer"],
+                    "human_guide": HUMAN_GUIDE,
                 }
             )
 
-        # 4) 云端/Ollama 不可达或仅本地模式时，降级返回前置检索命中的政策条目
+        # 4) 云端/Ollama 不可达或仅本地模式时，返回前置检索命中的政策条目，并标明本地来源
+        local_notice = notice or "本次由内置知识库作答，未使用大模型。"
         return jsonify(
             {
                 "ok": True,
@@ -937,11 +1004,16 @@ def api_qa():
                 "handoff": False,
                 "mode": "local",
                 "mode_label": MODE_LABELS["local"],
-                "fallback_notice": notice,
+                "fallback_notice": local_notice,
+                "model_unavailable": (settings.get("ai_mode") or "").strip() == "ollama_only",
                 "matched": best_entry["question"],
                 "confidence": round(best_score, 2),
                 "retrieval_method": "BM25+CharBigram",
                 "contact": contact,
+                "source": MODE_LABELS["local"],
+                "basis": best_entry["question"],
+                "evidence": best_entry["answer"],
+                "human_guide": HUMAN_GUIDE,
             }
         )
     except Exception as exc:
@@ -954,6 +1026,9 @@ def api_qa():
                     "detail": type(exc).__name__,
                     "handoff": True,
                     "contact": contact,
+                    "human_guide": HUMAN_GUIDE,
+                    "source": MODE_LABELS["local"],
+                    "basis": "答疑服务异常，需人工确认",
                 }
             ),
             200,

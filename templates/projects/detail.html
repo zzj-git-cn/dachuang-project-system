@@ -443,7 +443,7 @@
           </div>
           <span class="member-role">{{ m.member_role }}</span>
           {% if m.invite_status == 'pending' %}
-          <span class="status status-pending_review">待确认</span>
+          <span class="status status-pending_review">{{ '待确认' if invitations_open else '邀请已失效' }}</span>
           {% elif m.invite_status == 'declined' %}
           <span class="status status-rejected">已拒绝</span>
           {% endif %}
@@ -453,11 +453,15 @@
 
       {% if can_invite %}
       <div class="divider"></div>
+      {% if member_total < member_limit %}
       <form method="post" action="{{ url_for('projects.invite_member', pid=project.id) }}" class="invite-form">
         <input class="input input-sm" type="text" name="student_id" maxlength="12" inputmode="numeric"
                aria-label="输入队友 12 位学号" placeholder="输入队友 12 位学号" required>
         <button class="btn btn-sm btn-primary" type="submit">邀请</button>
       </form>
+      {% else %}
+      <p class="muted small">团队已达 {{ member_limit }} 人上限（含待确认邀请）。</p>
+      {% endif %}
       {% if pending_count %}
       <p class="muted small">当前有 {{ pending_count }} 条邀请等待对方确认。</p>
       {% endif %}

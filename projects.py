@@ -44,6 +44,11 @@ ALLOWED_ATTACHMENT_EXT = {".pdf", ".docx", ".png", ".jpg"}
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 MIN_SUMMARY_LENGTH = 50
 MEMBER_LIMIT = 5
+INVITATION_LOCKED = ("completed", "rejected")
+APPROVED_STATUSES = ("approved", "in_progress", "final_submitted", "completed")
+STUDENT_SCOPE = """(p.leader_id = ? OR p.id IN (
+    SELECT project_id FROM project_members WHERE user_id = ? AND invite_status = 'accepted'
+))"""
 
 PROJECT_CATEGORIES = ("创新训练项目", "创业训练项目", "创业实践项目")
 EDITABLE_STATUS = ("draft", "returned")
@@ -176,9 +181,10 @@ def can_view_project(conn: sqlite3.Connection, project: dict, user: dict) -> boo
         conn.execute(
             """
             SELECT 1 FROM project_members
-            WHERE project_id = ? AND user_id = ? AND invite_status IN ('accepted', 'pending')
+            WHERE project_id = ? AND user_id = ? AND (invite_status = 'accepted'
+                OR (invite_status = 'pending' AND ? NOT IN (?, ?)))
             """,
-            (project["id"], user["id"]),
+            (project["id"], user["id"], project["status"], *INVITATION_LOCKED),
         ).fetchone()
         is not None
     )
@@ -397,9 +403,40 @@ def _upload_dir() -> str:
 
 def _write_attachment(data: bytes, ext: str) -> str:
     stored = f"{uuid.uuid4().hex}{ext}"
-    with open(os.path.join(_upload_dir(), stored), "wb") as handle:
-        handle.write(data)
+    path = os.path.join(_upload_dir(), stored)
+    handle = open(path, "xb")
+    try:
+        with handle:
+            if handle.write(data) != len(data):
+                raise OSError("附件写入不完整")
+    except Exception:
+        _discard_attachment(path)
+        raise
     return f"uploads/{stored}"
+
+
+def _discard_attachment(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        current_app.logger.exception("无法清理未提交的附件 %s", path)
+
+
+class ProjectChanged(Exception):
+    """编辑期间项目已提交或锁定。"""
+
+
+@contextmanager
+def _project_save(data, ext):
+    """新文件独占创建。数据库提交失败时只清理本次写入的文件。"""
+    relative = _write_attachment(data, ext) if data is not None else None
+    try:
+        with _db() as conn:
+            yield conn, relative
+    except Exception:
+        if relative:
+            _discard_attachment(os.path.join(_upload_dir(), os.path.basename(relative)))
+        raise
 
 
 def _render_form(project, form, batches, mode, status_code=200, field_errors=None):
@@ -457,53 +494,58 @@ def new_project():
             return _render_form(None, form, batches, "new", status_code=400, field_errors=field_errors)
 
         status = "pending_review" if action == "submit" else "draft"
-        with _db() as conn:
-            user = _current_user(conn)
-            cursor = conn.execute(
-                """
-                INSERT INTO projects
-                    (batch_id, leader_id, title, category, summary, budget_total, status,
-                     created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    batch["id"],
-                    user["id"],
-                    form["title"],
-                    form["category"],
-                    form["summary"],
-                    budget,
-                    status,
-                    _now(),
-                    _now(),
-                ),
-            )
-            pid = cursor.lastrowid
-            conn.execute(
-                """
-                INSERT INTO project_members
-                    (project_id, user_id, student_id, real_name, member_role, invite_status, created_at)
-                VALUES (?, ?, ?, ?, '负责人', 'accepted', ?)
-                """,
-                (pid, user["id"], user["student_id"], user["real_name"], _now()),
-            )
-            _audit(conn, pid, user["id"], "创建项目", f"新建项目《{form['title']}》，初始状态：{PROJECT_STATUS_LABELS[status]}")
-            if action == "submit":
-                _audit(
-                    conn,
-                    pid,
-                    user["id"],
-                    "提交评审",
-                    f"提交至「{batch['name']}」批次，申请经费 ¥{budget:,.2f}",
+        try:
+            with _project_save(attachment_data, attachment_ext) as (conn, relative):
+                user = _current_user(conn)
+                cursor = conn.execute(
+                    """
+                    INSERT INTO projects
+                        (batch_id, leader_id, title, category, summary, budget_total, status,
+                         created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        batch["id"],
+                        user["id"],
+                        form["title"],
+                        form["category"],
+                        form["summary"],
+                        budget,
+                        status,
+                        _now(),
+                        _now(),
+                    ),
                 )
-
-        if attachment_data is not None:
-            relative = _write_attachment(attachment_data, attachment_ext)
-            with _db() as conn:
+                pid = cursor.lastrowid
                 conn.execute(
-                    "UPDATE projects SET attachment_name = ?, attachment_path = ? WHERE id = ?",
-                    (attachment_original, relative, pid),
+                    """
+                    INSERT INTO project_members
+                        (project_id, user_id, student_id, real_name, member_role, invite_status, created_at)
+                    VALUES (?, ?, ?, ?, '负责人', 'accepted', ?)
+                    """,
+                    (pid, user["id"], user["student_id"], user["real_name"], _now()),
                 )
+                _audit(conn, pid, user["id"], "创建项目", f"新建项目《{form['title']}》，初始状态：{PROJECT_STATUS_LABELS[status]}")
+                if action == "submit":
+                    _audit(
+                        conn,
+                        pid,
+                        user["id"],
+                        "提交评审",
+                        f"提交至「{batch['name']}」批次，申请经费 ¥{budget:,.2f}",
+                    )
+
+                if relative:
+                    conn.execute(
+                        "UPDATE projects SET attachment_name = ?, attachment_path = ? WHERE id = ?",
+                        (attachment_original, relative, pid),
+                    )
+
+        except (OSError, sqlite3.Error):
+            current_app.logger.exception("项目保存失败")
+            message = "项目未保存，请重新选择附件后重试"
+            flash(message, "error")
+            return _render_form(None, form, batches, "new", 500, {"attachment": message})
 
         flash(
             "申报已提交，等待指导教师评审" if action == "submit" else "已保存为草稿，可稍后继续完善",
@@ -566,40 +608,50 @@ def edit_project(pid: int):
             return _render_form(project, form, batches, "edit", status_code=400, field_errors=field_errors)
 
         status = "pending_review" if action == "submit" else "draft"
-        with _db() as conn:
-            conn.execute(
-                """
-                UPDATE projects
-                SET batch_id = ?, title = ?, category = ?, summary = ?, budget_total = ?,
-                    status = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    batch["id"],
-                    form["title"],
-                    form["category"],
-                    form["summary"],
-                    budget,
-                    status,
-                    _now(),
-                    pid,
-                ),
-            )
-            _audit(
-                conn,
-                pid,
-                user["id"],
-                "重新提交评审" if action == "submit" else "更新草稿",
-                f"《{form['title']}》当前状态：{PROJECT_STATUS_LABELS[status]}",
-            )
-
-        if attachment_data is not None:
-            relative = _write_attachment(attachment_data, attachment_ext)
-            with _db() as conn:
-                conn.execute(
-                    "UPDATE projects SET attachment_name = ?, attachment_path = ? WHERE id = ?",
-                    (attachment_original, relative, pid),
+        try:
+            with _project_save(attachment_data, attachment_ext) as (conn, relative):
+                changed = conn.execute(
+                    """
+                    UPDATE projects
+                    SET batch_id = ?, title = ?, category = ?, summary = ?, budget_total = ?,
+                        status = ?, updated_at = ?
+                    WHERE id = ? AND leader_id = ? AND status IN ('draft', 'returned')
+                    """,
+                    (
+                        batch["id"],
+                        form["title"],
+                        form["category"],
+                        form["summary"],
+                        budget,
+                        status,
+                        _now(),
+                        pid,
+                        user["id"],
+                    ),
                 )
+                if not changed.rowcount:
+                    raise ProjectChanged
+                _audit(
+                    conn,
+                    pid,
+                    user["id"],
+                    "重新提交评审" if action == "submit" else "更新草稿",
+                    f"《{form['title']}》当前状态：{PROJECT_STATUS_LABELS[status]}",
+                )
+
+                if relative:
+                    conn.execute(
+                        "UPDATE projects SET attachment_name = ?, attachment_path = ? WHERE id = ?",
+                        (attachment_original, relative, pid),
+                    )
+
+        except ProjectChanged:
+            return _bad_request("项目状态已改变，请刷新后重试")
+        except (OSError, sqlite3.Error):
+            current_app.logger.exception("项目保存失败")
+            message = "项目未保存，请重新选择附件后重试"
+            flash(message, "error")
+            return _render_form(project, form, batches, "edit", 500, {"attachment": message})
 
         flash("已重新提交评审" if action == "submit" else "草稿已保存", "success")
         return redirect(url_for("projects.project_detail", pid=pid))
@@ -669,14 +721,13 @@ def project_list():
     params: list = []
 
     if session.get("role") == "student":
-        sql += """
-            AND (p.leader_id = ?
-                 OR p.id IN (SELECT project_id FROM project_members
-                             WHERE user_id = ? AND invite_status = 'accepted'))
-        """
+        sql += f" AND {STUDENT_SCOPE}"
         params.extend([session["user_id"], session["user_id"]])
 
-    if status in PROJECT_STATUS_LABELS:
+    if status == "established":
+        sql += " AND p.status IN (?, ?, ?, ?)"
+        params.extend(APPROVED_STATUSES)
+    elif status in PROJECT_STATUS_LABELS:
         sql += " AND p.status = ?"
         params.append(status)
     if category in PROJECT_CATEGORIES:
@@ -711,7 +762,7 @@ def project_list():
         "total": total,
         "pending": sum(1 for p in all_projects if p["status"] == "pending_review"),
         "approved": sum(
-            1 for p in all_projects if p["status"] in ("approved", "in_progress", "final_submitted", "completed")
+            1 for p in all_projects if p["status"] in APPROVED_STATUSES
         ),
         "draft": sum(1 for p in all_projects if p["status"] in ("draft", "returned")),
     }
@@ -732,6 +783,7 @@ def project_list():
         batches=batches,
         summary=summary,
         pagination=pagination,
+        status_labels={**PROJECT_STATUS_LABELS, "established": "已立项（含实施与结题）"},
         status=status,
         category=category,
         batch_id=batch_id,
@@ -752,7 +804,7 @@ def evaluate_budget_health(
     remaining = round(total - used, 2)
     ratio = round(used / total * 100, 1) if total > 0 else 0.0
 
-    if status not in ("approved", "in_progress", "final_submitted", "completed"):
+    if status not in APPROVED_STATUSES:
         return {
             "level": "idle",
             "label": "立项后启用监控",
@@ -879,7 +931,9 @@ def project_detail(pid: int):
     )
 
     can_edit = is_leader and status in EDITABLE_STATUS
-    can_invite = is_leader and status in EDITABLE_STATUS
+    invitations_open = status not in INVITATION_LOCKED
+    can_invite = is_leader and user["role"] == "student" and invitations_open
+    member_total = sum(m["invite_status"] in ("pending", "accepted") for m in members)
     pending_count = sum(1 for m in members if m["invite_status"] == "pending")
 
     latest_reviewer_id = reviews[0]["reviewer_id"] if reviews else None
@@ -918,7 +972,8 @@ def project_detail(pid: int):
         can_edit=can_edit,
         can_invite=can_invite,
         pending_count=pending_count,
-        member_total=len(members),
+        member_total=member_total,
+        invitations_open=invitations_open,
         member_limit=MEMBER_LIMIT,
         permissions=permissions,
         is_locked=status == "completed",
@@ -933,15 +988,7 @@ def download_attachment(pid: int):
     with _db() as conn:
         project = _load_project(conn, pid)
         user = _current_user(conn)
-        allowed = (
-            user["role"] in ("teacher", "admin")
-            or project["leader_id"] == user["id"]
-            or conn.execute(
-                "SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ? AND invite_status IN ('accepted','pending')",
-                (pid, user["id"]),
-            ).fetchone()
-            is not None
-        )
+        allowed = can_view_project(conn, project, user)
         if not allowed:
             return _forbidden("您无权下载该项目附件")
         name = project["attachment_name"]
@@ -963,17 +1010,18 @@ def download_attachment(pid: int):
 
 
 @projects_bp.route("/projects/<int:pid>/invite", methods=["POST"])
-@login_required
+@role_required("student")
 def invite_member(pid: int):
     student_id = (request.form.get("student_id") or "").strip()
 
     with _db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         project = _load_project(conn, pid)
         user = _current_user(conn)
 
         if project["leader_id"] != user["id"]:
             return _forbidden("只有项目负责人可以邀请队友")
-        if project["status"] in ("completed", "rejected"):
+        if project["status"] in INVITATION_LOCKED:
             return _bad_request("当前项目状态已锁定或已终止，不能继续邀请成员")
 
         if not (len(student_id) == 12 and student_id.isdigit()):
@@ -985,7 +1033,7 @@ def invite_member(pid: int):
             return redirect(url_for("projects.project_detail", pid=pid))
 
         target = conn.execute(
-            "SELECT id, real_name, student_id, role FROM users WHERE student_id = ?",
+            "SELECT id, real_name, student_id, role FROM users WHERE student_id = ? AND role = 'student'",
             (student_id,),
         ).fetchone()
         if target is None:
@@ -1008,7 +1056,7 @@ def invite_member(pid: int):
             flash(f"团队成员（含待处理邀请）已达 {MEMBER_LIMIT} 人上限", "error")
             return redirect(url_for("projects.project_detail", pid=pid))
 
-        conn.execute(
+        invitation = conn.execute(
             """
             INSERT INTO project_members
                 (project_id, user_id, student_id, real_name, member_role, invite_status, created_at)
@@ -1021,7 +1069,7 @@ def invite_member(pid: int):
             conn,
             target["id"],
             "收到组队邀请",
-            f"{user['real_name']} 邀请你加入项目《{project['title']}》，请前往通知中心处理。",
+            f"{user['real_name']} 邀请你加入项目《{project['title']}》。（邀请编号 {invitation.lastrowid}）",
         )
 
     flash(f"已向 {target['real_name']} 发送组队邀请", "success")
@@ -1029,14 +1077,15 @@ def invite_member(pid: int):
 
 
 @projects_bp.route("/invitations/<int:mid>/respond", methods=["POST"])
-@login_required
+@role_required("student")
 def respond_invitation(mid: int):
     decision = request.form.get("action")
 
     with _db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         member = conn.execute(
             """
-            SELECT m.*, p.title AS project_title, p.leader_id, u.real_name AS leader_name
+            SELECT m.*, p.title AS project_title, p.status, p.leader_id, u.real_name AS leader_name
             FROM project_members m
             JOIN projects p ON p.id = m.project_id
             JOIN users u ON u.id = p.leader_id
@@ -1050,6 +1099,9 @@ def respond_invitation(mid: int):
         if member["user_id"] != session.get("user_id"):
             return _forbidden("该邀请不属于当前账号")
 
+        if member["status"] in INVITATION_LOCKED:
+            return _bad_request("项目已归档或终止，不能处理该邀请")
+
         if member["invite_status"] != "pending":
             flash("该邀请已处理过，无需重复操作", "warning")
             return redirect(url_for("projects.notifications"))
@@ -1060,6 +1112,30 @@ def respond_invitation(mid: int):
 
         status = "accepted" if decision == "accept" else "declined"
         conn.execute("UPDATE project_members SET invite_status = ? WHERE id = ?", (status, mid))
+
+        # 新通知按邀请编号定位。旧消息与对应邀请均唯一时才回填，重名时保留原消息。
+        legacy = f"{member['leader_name']} 邀请你加入项目《{member['project_title']}》，请前往通知中心处理。"
+        result = "已同意" if decision == "accept" else "已拒绝"
+        conn.execute(
+            """
+            UPDATE notifications SET is_read = 1, content = :result
+            WHERE id = COALESCE(
+                (SELECT id FROM notifications WHERE user_id = :uid AND title = '收到组队邀请'
+                 AND content LIKE :suffix LIMIT 1),
+                (SELECT MIN(id) FROM notifications WHERE user_id = :uid AND title = '收到组队邀请'
+                 AND content = :legacy HAVING COUNT(*) = 1 AND (
+                     SELECT COUNT(*) FROM project_members m
+                     JOIN projects p ON p.id = m.project_id
+                     JOIN users u ON u.id = p.leader_id
+                     WHERE m.user_id = :uid AND m.member_role = '成员'
+                       AND p.title = :title AND u.real_name = :leader
+                 ) = 1)
+            )
+            """,
+            {"result": f"你{result}《{member['project_title']}》的组队邀请。（邀请编号 {mid}）",
+             "uid": session["user_id"], "suffix": f"%（邀请编号 {mid}）", "legacy": legacy,
+             "title": member["project_title"], "leader": member["leader_name"]},
+        )
 
         _audit(
             conn,
@@ -1077,6 +1153,8 @@ def respond_invitation(mid: int):
         project_id = member["project_id"]
 
     flash("已加入团队" if decision == "accept" else "已拒绝该邀请", "success")
+    if decision == "reject":
+        return redirect(url_for("projects.notifications"))
     return redirect(url_for("projects.project_detail", pid=project_id))
 
 
@@ -1087,7 +1165,6 @@ def respond_invitation(mid: int):
 @login_required
 def notifications():
     user_id = session["user_id"]
-    student_id = session.get("student_id") or ""
 
     with _db() as conn:
         messages = [
@@ -1108,10 +1185,10 @@ def notifications():
                 JOIN batches b ON b.id = p.batch_id
                 JOIN users u ON u.id = p.leader_id
                 WHERE m.invite_status = 'pending'
-                  AND (m.user_id = ? OR (m.user_id IS NULL AND m.student_id = ?))
+                  AND m.user_id = ? AND p.status NOT IN (?, ?)
                 ORDER BY m.id DESC
                 """,
-                (user_id, student_id),
+                (user_id, *INVITATION_LOCKED),
             ).fetchall()
         ]
 

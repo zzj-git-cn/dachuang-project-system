@@ -30,74 +30,192 @@
 {%- endmacro %}
 
 {% block content %}
-<section class="home-greet">
-  <h1 class="home-greet-title">您好，{{ current_user.real_name }}</h1>
-  <div class="home-greet-pills">
-    <span class="meta-pill"><span class="meta-pill-dot"></span>{{ current_user.college }}</span>
-    <span class="meta-pill">{{ role_labels[current_user.role] }}</span>
-    <span class="meta-pill">{{ today }}</span>
+<section class="workbench-head">
+  <div>
+    <h1 class="workbench-title">{{ current_user.real_name }} · {{ role_labels[current_user.role] }}工作台</h1>
+    <div class="workbench-meta">
+      <span>{{ current_user.college }}</span>
+      {% if current_user.student_id %}
+      <span class="workbench-meta-sep" aria-hidden="true">|</span>
+      <span>学号 {{ current_user.student_id }}</span>
+      {% endif %}
+      <span class="workbench-meta-sep" aria-hidden="true">|</span>
+      <span>{{ today }}</span>
+    </div>
+  </div>
+  <div class="workbench-actions">
+    {% if current_user.role == 'student' %}
+    {% if active_batches %}
+    <a class="btn btn-primary" href="{{ url_for('projects.new_project') }}">发起项目申报</a>
+    {% endif %}
+    <a class="btn btn-outline" href="{{ url_for('projects.download_template') }}">下载申报书模板 (.docx)</a>
+    {% elif current_user.role == 'teacher' %}
+    <a class="btn btn-primary" href="{{ url_for('workflow.review_list') }}">进入评审中心</a>
+    <a class="btn btn-outline" href="{{ url_for('projects.project_list') }}">全部项目</a>
+    {% else %}
+    <a class="btn btn-primary" href="{{ url_for('workflow.analytics') }}">数据看板</a>
+    <a class="btn btn-outline" href="{{ url_for('projects.admin_batches') }}">批次管理</a>
+    <a class="btn btn-outline" href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
+    {% endif %}
   </div>
 </section>
 
-<section class="spotlight-stage">
-  <div>
-    <span class="spotlight-eyebrow">
-      <span class="spotlight-eyebrow-dot"></span>
-      {{ '申报通道开放中' if active_batches else '全周期项目协作平台' }}
-    </span>
-    {% if current_user.role == 'student' %}
-    <h2 class="spotlight-title">把课堂构想转化为立项实践作品</h2>
-    <p class="spotlight-desc">在线完成立项申报、学号组队、AI 格式自查与经费过程管理。</p>
-    <div class="spotlight-actions">
-      <a class="btn-light-pill" href="{{ url_for('projects.new_project') }}">立即发起申报 →</a>
-      <a class="btn-glass-pill" href="{{ url_for('projects.download_template') }}">下载申报书模板 (.docx)</a>
-      <a class="btn-glass-pill" href="{{ url_for('ai.qa_page') }}">AI 政策答疑</a>
+<section class="workbench-brief" aria-label="待办事项与申报批次信息">
+  <div class="brief-col">
+    <div class="brief-head">
+      <h2 class="brief-title">待办事项</h2>
     </div>
-    {% elif current_user.role == 'teacher' %}
-    <h2 class="spotlight-title">在线评阅指导与立项质量把关</h2>
-    <p class="spotlight-desc">集中查阅立项申报书与预算方案，在线评分并推荐优秀项目进入终审。</p>
-    <div class="spotlight-actions">
-      <a class="btn-light-pill" href="{{ url_for('workflow.review_list') }}">进入评审中心 →</a>
-      <a class="btn-glass-pill" href="{{ url_for('projects.project_list') }}">浏览全部项目</a>
-    </div>
-    {% else %}
-    <h2 class="spotlight-title">全校大创项目统筹与经费看板</h2>
-    <p class="spotlight-desc">统筹年度申报批次、在校生名册、立项终审与各学院经费执行率。</p>
-    <div class="spotlight-actions">
-      <a class="btn-light-pill" href="{{ url_for('workflow.analytics') }}">打开数据看板 →</a>
-      <a class="btn-glass-pill" href="{{ url_for('projects.admin_batches') }}">申报批次设置</a>
-      <a class="btn-glass-pill" href="{{ url_for('auth.admin_roster') }}">在校生名册</a>
-    </div>
-    {% endif %}
+
+    <ul class="todo-list">
+      {% if current_user.role == 'student' %}
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--primary' if active_batches else '' }}">申报</span>
+          {% if active_batches %}
+          <span>「{{ active_batches[0].name }}」开放申报中，截止 <strong>{{ active_batches[0].end_date }}</strong>，单项资助上限 <strong>{{ active_batches[0].max_budget | money }}</strong>。</span>
+          {% else %}
+          <span>当前暂无开放接收新申报的批次，已立项项目仍可登记中期进度与经费。</span>
+          {% endif %}
+        </div>
+        {% if active_batches %}
+        <a class="todo-link" href="{{ url_for('projects.new_project') }}">去申报 ›</a>
+        {% endif %}
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if stats[2].value else '' }}">进度</span>
+          {% if stats[2].value %}
+          <span>有项目正在等待导师评审，评审前可由负责人撤回修改。</span>
+          {% elif stats[3].value %}
+          <span>已立项项目请按时登记实施进度和经费支出。</span>
+          {% else %}
+          <span>暂无等待评审的项目。</span>
+          {% endif %}
+        </div>
+        <a class="todo-link" href="{{ url_for('projects.project_list') }}">查看项目 ›</a>
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if unread_count else '' }}">提醒</span>
+          {% if unread_count %}
+          <span>您有 <strong>{{ unread_count }}</strong> 条未读站内通知或组队邀请，请及时查阅处理。</span>
+          {% elif active_batches %}
+          <span>提交前可在申报页运行 AI 申报体检，检查简介字数和经费上限。</span>
+          {% else %}
+          <span>可先通过政策答疑了解申报条件与材料要求。</span>
+          {% endif %}
+        </div>
+        {% if unread_count %}
+        <a class="todo-link" href="{{ url_for('projects.notifications') }}">去处理 ›</a>
+        {% elif active_batches %}
+        <a class="todo-link" href="{{ url_for('projects.new_project') }}">去申报体检 ›</a>
+        {% else %}
+        <a class="todo-link" href="{{ url_for('ai.qa_page') }}">政策答疑 ›</a>
+        {% endif %}
+      </li>
+
+      {% elif current_user.role == 'teacher' %}
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if stats[0].value else '' }}">待评</span>
+          {% if stats[0].value %}
+          <span>当前有 <strong>{{ stats[0].value }}</strong> 项立项申报待评审，需给出 0–100 分整数评分与具体评语。</span>
+          {% else %}
+          <span>暂无待评审的项目。</span>
+          {% endif %}
+        </div>
+        <a class="todo-link" href="{{ url_for('workflow.review_list') }}">去评审 ›</a>
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge">重评</span>
+          <span>学院终审前，可以撤回已提交的评审并重新评分。</span>
+        </div>
+        <a class="todo-link" href="{{ url_for('workflow.review_list') }}">评审记录 ›</a>
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if unread_count else '' }}">提醒</span>
+          {% if unread_count %}
+          <span>您有 <strong>{{ unread_count }}</strong> 条未读站内通知，请及时查阅。</span>
+          {% else %}
+          <span>在全部项目中可查阅申报书附件和实施进度。</span>
+          {% endif %}
+        </div>
+        <a class="todo-link" href="{{ url_for('projects.notifications') if unread_count else url_for('projects.project_list') }}">
+          {{ '查看通知 ›' if unread_count else '全部项目 ›' }}
+        </a>
+      </li>
+
+      {% else %}
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if stats[0].value else '' }}">终审</span>
+          {% if stats[0].value %}
+          <span>当前有 <strong>{{ stats[0].value }}</strong> 项导师已推荐项目等待学院立项终审。</span>
+          {% else %}
+          <span>暂无待终审的项目。</span>
+          {% endif %}
+        </div>
+        <a class="todo-link" href="{{ url_for('projects.project_list', status='pending_approval') }}">{{ '去终审 ›' if stats[0].value else '查看 ›' }}</a>
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge {{ 'todo-badge--urgent' if stats[1].value else '' }}">结题</span>
+          {% if stats[1].value %}
+          <span>当前有 <strong>{{ stats[1].value }}</strong> 项已提交结题报告，等待学院验收归档。</span>
+          {% else %}
+          <span>暂无待验收的结题报告。</span>
+          {% endif %}
+        </div>
+        <a class="todo-link" href="{{ url_for('projects.project_list', status='final_submitted') }}">{{ '去验收 ›' if stats[1].value else '查看 ›' }}</a>
+      </li>
+      <li class="todo-item">
+        <div class="todo-main">
+          <span class="todo-badge">经费</span>
+          <span>各项目的经费使用情况和超支预警见数据看板。</span>
+        </div>
+        <a class="todo-link" href="{{ url_for('workflow.analytics') }}">数据看板 ›</a>
+      </li>
+      {% endif %}
+    </ul>
   </div>
 
-  <div class="spotlight-batch-box">
+  <div class="brief-col brief-col--batch">
+    <div class="brief-head">
+      <h2 class="brief-title">当前申报批次</h2>
+      <span class="tag {{ 'tag--ok' if active_batches else '' }}">{{ '开放中' if active_batches else '暂未开放' }}</span>
+    </div>
     {% if active_batches %}
     {% set b = active_batches[0] %}
-    <span class="spotlight-batch-label">当前主开放批次</span>
-    <div class="spotlight-batch-name">{{ b.name }}</div>
-    <span class="small" style="color:rgba(255,255,255,.72);">申报周期：{{ b.start_date }} ~ {{ b.end_date }}</span>
-    <div class="spotlight-batch-row">
-      <span>单项资助上限</span>
-      <strong>{{ b.max_budget | money }}</strong>
-    </div>
+    <div class="batch-name-line">{{ b.name }}</div>
+    <dl class="brief-kv">
+      <dt>申报日期</dt>
+      <dd>{{ b.start_date }} 至 {{ b.end_date }}</dd>
+      <dt>资助上限</dt>
+      <dd><strong>{{ b.max_budget | money }}</strong> / 项</dd>
+      <dt>申报规范</dt>
+      <dd>团队上限 5 人 · 附件 ≤ 10MB</dd>
+      {% if active_batches|length > 1 %}
+      <dt>其他开放</dt>
+      <dd>另有 {{ active_batches|length - 1 }} 个开放批次可在申报页选择</dd>
+      {% endif %}
+    </dl>
     {% else %}
-    <span class="spotlight-batch-label">批次状态</span>
-    <div class="spotlight-batch-name">当前暂无开放接收新申报的批次</div>
-    <span class="small" style="color:rgba(255,255,255,.72);">在研立项项目仍可正常登记进度、经费与结题材料</span>
+    <div class="batch-name-line">当前暂无开放接收新申报的批次</div>
+    <p class="muted small">已立项项目仍可正常登记中期实施日志、经费支出与结题材料；如需开放新批次请联系学院管理员。</p>
     {% endif %}
   </div>
 </section>
 
-<section class="metric-pods" aria-label="关键数据概览">
+<section class="metric-pods" aria-label="关键数据摘要">
   {% for item in stats %}
   {% if item.href %}
   <a class="metric-pod" href="{{ item.href }}">
     <div class="metric-pod-head">
       <span class="metric-pod-label">{{ item.label }}</span>
-      <span class="metric-pod-arrow" aria-hidden="true">↗</span>
     </div>
-    <div>
+    <div class="metric-pod-body">
       <strong class="metric-pod-value">{{ item.value }}</strong>
       <span class="metric-pod-hint">{{ item.hint }}</span>
     </div>
@@ -107,7 +225,7 @@
     <div class="metric-pod-head">
       <span class="metric-pod-label">{{ item.label }}</span>
     </div>
-    <div>
+    <div class="metric-pod-body">
       <strong class="metric-pod-value">{{ item.value }}</strong>
       <span class="metric-pod-hint">{{ item.hint }}</span>
     </div>
@@ -140,7 +258,7 @@
           {% if recent_projects|length == 1 and p.summary %}
           <p class="showcase-summary">{{ p.summary }}</p>
           {% endif %}
-          <p class="muted small" style="margin-top:8px;">负责人：{{ p.leader_name }} · 更新于 {{ p.updated_at[:10] }}</p>
+          <p class="muted small" style="margin-top:6px;">负责人：{{ p.leader_name }} · 更新于 {{ p.updated_at[:10] }}</p>
         </div>
         <div class="showcase-foot">
           <span class="showcase-budget">{{ p.budget_total | money }}</span>
@@ -152,8 +270,8 @@
     {% else %}
     <div class="card empty-state">
       <p>当前暂无关联的项目记录。</p>
-      {% if current_user.role == 'student' %}
-      <p class="muted small">点击上方「立即发起申报」即可开启第一个大创项目。</p>
+      {% if current_user.role == 'student' and active_batches %}
+      <p class="muted small">点击上方「发起项目申报」即可开始填写立项申请。</p>
       {% endif %}
     </div>
     {% endif %}
@@ -162,10 +280,10 @@
   <aside class="service-bento">
     <div>
       <div class="section-bar">
-        <h2 class="section-bar-title">快捷功能直达</h2>
+        <h2 class="section-bar-title">常用功能</h2>
       </div>
       <div class="quick-pills-grid">
-        {% for link in quick_links %}
+        {% for link in quick_links if active_batches or link.href != url_for('projects.new_project') %}
         <a class="quick-pill-card" href="{{ link.href }}" title="{{ link.desc }}">
           <span class="quick-pill-ico">{{ tool_icon(link.href) }}</span>
           <span class="quick-pill-text">{{ link.title }}</span>
@@ -174,16 +292,44 @@
       </div>
     </div>
 
+    {% set _c_name = (contact.get('human_contact_name') or '') | trim %}
+    {% set _c_phone = (contact.get('human_contact_phone') or '') | trim %}
+    {% set _c_email = (contact.get('human_contact_email') or '') | trim %}
+    {% set _c_office = (contact.get('human_contact_office') or '') | trim %}
+    {% set _def_name = '创新创业学院教务办（王老师）' %}
+    {% set _def_phone = '020-88886666' %}
+    {% set _def_email = 'dachuang@gcu.edu.cn' %}
+    {% set _def_office = '行政楼 305 室（工作日 9:00-17:00）' %}
+    {% set _custom_rows = [
+      ('受理窗口', _c_name, _c_name == _def_name),
+      ('联系电话', _c_phone, _c_phone == _def_phone),
+      ('电子邮箱', _c_email, _c_email == _def_email),
+      ('办公地点', _c_office, _c_office == _def_office),
+    ] %}
+    {% set _cns = namespace(custom=[]) %}
+    {% for label, val, is_def in _custom_rows %}
+      {% if val and not is_def %}
+        {% set _cns.custom = _cns.custom + [(label, val)] %}
+      {% endif %}
+    {% endfor %}
+
     <section class="card">
       <div class="card-head" style="margin-bottom:8px;">
-        <h3 class="card-title">教务咨询窗口</h3>
-        <span class="tag">线下办理</span>
+        <h3 class="card-title">人工咨询</h3>
       </div>
-      <ul class="contact-list contact-list--stacked">
-        <li><span>联系人</span><strong>{{ contact.get('human_contact_name', '创新创业学院教务办') }}</strong></li>
-        <li><span>电话</span><strong>{{ contact.get('human_contact_phone', '020-88886666') }}</strong></li>
-        <li><span>邮箱</span><strong>{{ contact.get('human_contact_email', 'dachuang@gcu.edu.cn') }}</strong></li>
-        <li><span>办公地点</span><strong>{{ contact.get('human_contact_office', '行政楼 305 室') }}</strong></li>
+      {% if _cns.custom %}
+      <ul class="contact-list contact-list--stacked" style="margin-bottom:10px;">
+        {% for label, val in _cns.custom %}
+        <li><span>{{ label }}</span><strong>{{ val }}</strong></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <ul class="service-guide-list">
+        <li><strong>政策与流程咨询：</strong>优先使用站内「<a href="{{ url_for('ai.qa_page') }}">AI 答疑</a>」或咨询项目指导教师。</li>
+        <li><strong>学籍名册与账号重置：</strong>请携带学生证或工作证，到所在学院教务办或找大创管理员办理。</li>
+        {% if not _cns.custom %}
+        <li><strong>受理时间与地点：</strong>以学校教务处及创新创业学院发布的最新通知为准。</li>
+        {% endif %}
       </ul>
     </section>
   </aside>

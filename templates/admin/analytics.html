@@ -5,7 +5,7 @@
 <div class="page-hero">
   <div>
     <h1 class="page-title">数据看板</h1>
-    <p class="page-sub">全校创新创业训练计划立项进度、类别分布与经费执行情况汇总</p>
+    <p class="page-sub">全校大创项目的立项进度、类别分布和经费使用情况</p>
     <div class="title-meta">
       <span class="tag">数据截至 {{ generated_at }}</span>
       <span class="tag tag--purple">立项率 {{ kpi.approve_rate }}%</span>
@@ -16,48 +16,36 @@
 {% endblock %}
 
 {% block content %}
-<section class="kpi-grid">
+<section class="kpi-grid" aria-label="全校核心指标摘要">
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">项目总数</span>
-      <span class="kpi-hint">全部批次累计申报</span>
-    </div>
+    <span class="kpi-label">项目总数</span>
     <strong class="kpi-value">{{ kpi.total }}</strong>
+    <span class="kpi-hint">全部批次累计申报</span>
   </article>
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">已立项</span>
-      <span class="kpi-hint">立项率 {{ kpi.approve_rate }}%</span>
-    </div>
+    <span class="kpi-label">已立项</span>
     <strong class="kpi-value">{{ kpi.approved }}</strong>
+    <span class="kpi-hint">立项率 {{ kpi.approve_rate }}%</span>
   </article>
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">已结题</span>
-      <span class="kpi-hint">通过结题验收归档</span>
-    </div>
+    <span class="kpi-label">已结题</span>
     <strong class="kpi-value">{{ kpi.completed }}</strong>
+    <span class="kpi-hint">通过结题验收归档</span>
   </article>
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">批准总经费</span>
-      <span class="kpi-hint">已立项项目预算合计</span>
-    </div>
+    <span class="kpi-label">批准总经费</span>
     <strong class="kpi-value">{{ kpi.budget | money }}</strong>
+    <span class="kpi-hint">已立项预算合计</span>
   </article>
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">已用经费</span>
-      <span class="kpi-hint">总体执行率 {{ kpi.execution_rate }}%</span>
-    </div>
+    <span class="kpi-label">已用经费</span>
     <strong class="kpi-value">{{ kpi.used | money }}</strong>
+    <span class="kpi-hint">执行率 {{ kpi.execution_rate }}%</span>
   </article>
   <article class="kpi-card">
-    <div class="kpi-meta">
-      <span class="kpi-label">剩余经费</span>
-      <span class="kpi-hint">尚待执行预算余额</span>
-    </div>
+    <span class="kpi-label">剩余经费</span>
     <strong class="kpi-value">{{ kpi.remaining | money }}</strong>
+    <span class="kpi-hint">尚未使用的预算</span>
   </article>
 </section>
 
@@ -65,12 +53,12 @@
   <div class="budget-banner-head">
     <div>
       <h2 class="card-title">全校立项经费执行进度</h2>
-      <p class="muted small">已立项项目（含进行中、结题待验收与已结题）的汇总支出与防超支余量</p>
+      <p class="muted small">已立项项目（含进行中、结题待验收与已结题）的支出合计</p>
     </div>
     <div class="budget-banner-figures">
       <span>已用 <strong>{{ kpi.used | money }}</strong> / 批准总预算 <strong>{{ kpi.budget | money }}</strong></span>
       <span class="tag {{ 'tag--warn' if kpi.execution_rate >= 80 else 'tag--purple' }}">
-        执行率 {{ kpi.execution_rate }}% · 距超支余量 {{ kpi.remaining | money }}
+        执行率 {{ kpi.execution_rate }}% · 剩余 {{ kpi.remaining | money }}
       </span>
       <span class="tag {{ 'tag--warn' if budget_alerts else 'tag--ok' }}">
         {% if budget_alerts %}经费偏差预警 {{ budget_alerts|length }} 项{% else %}经费与进度预警 0 项{% endif %}
@@ -124,10 +112,10 @@
 
   <section class="card">
     <div class="card-head">
-      <h2 class="card-title">全周期阶段管道分布</h2>
-      <span class="muted small">状态语义色与项目列表严格一致</span>
+      <h2 class="card-title">各阶段项目数</h2>
+      <span class="muted small">点击可查看对应项目</span>
     </div>
-    <ol class="pipeline-track" aria-label="项目五阶段管道分布">
+    <ol class="pipeline-track" aria-label="各阶段项目数">
       {% for st in status_pipeline %}
       <li class="pipeline-node">
         <a class="pipeline-card" href="{{ st.href }}">
@@ -145,7 +133,7 @@
       {% endfor %}
     </ol>
     <div class="pipeline-exceptions">
-      <span class="muted small">退回 / 终止分支：</span>
+      <span class="muted small">退回与不予立项：</span>
       {% for ex in status_exceptions %}
       <a class="status status-{{ ex.status }}" href="{{ ex.href }}">
         {{ ex.label }} {{ ex.count }}（{{ ex.pct }}%）
@@ -157,11 +145,12 @@
 
 <section class="section">
   <div class="section-head">
-    <h2 class="section-title">各学院项目与经费执行汇总</h2>
+    <h2 class="section-title">各学院项目与经费</h2>
     <span class="muted small">按项目负责人所属学院归集</span>
   </div>
   <div class="card card--flush">
     {% if colleges %}
+    <p class="scroll-hint">左右滑动可查看完整表格</p>
     <div class="table-wrap">
       <table class="table">
         <thead>

@@ -1,10 +1,9 @@
 /* ==========================================================================
-   GCU Aura 智能页面感知与聚光灯交互导览引擎（静态资源全自托管原生 JS）
-   支持：
-   1. 自动识别当前所在页面、用户角色与实时业务上下文（开放批次、截止日期、预算余额）
-   2. 跳过单击直出（另提供一键「不再自动提醒」），并给 .portal-shell 加 inert 防止键盘穿透
-   3. 导览卡片自动避让 .metric-pod / .kpi-card 核心指标舱，绝不遮挡关键数字
-   4. 导览内嵌交互式「试一试」动作，引领点击和尝试核心功能
+   页面上下文功能导览引擎（静态资源全自托管原生 JS）
+   说明：
+   1. 首次访问页面不自动弹出，仅在用户点击顶栏「? 帮助」按钮时手动打开
+   2. 自动识别当前所在页面、用户角色与开放批次信息，提供分步高亮与本页速览
+   3. 打开导览时给 .portal-shell 设置 inert 防止背景键盘穿透，自动避让核心数字区
    ========================================================================== */
 
 (function () {
@@ -13,18 +12,12 @@
   var body = document.body;
   if (!body || !body.dataset.uid) { return; }
 
-  var uid = body.dataset.uid;
   var role = body.dataset.role || 'student';
   var uname = body.dataset.uname || '同学';
   var endpoint = body.dataset.endpoint || 'index';
-  var loginSeq = body.dataset.loginSeq || 'default';
   var batchName = body.dataset.batchName || '';
   var batchEnd = body.dataset.batchEnd || '';
   var batchCap = body.dataset.batchCap || '';
-
-  var NEVER_KEY = 'gcu_guide_never_' + uid;
-  var SEEN_KEY = 'gcu_guide_seen_' + uid;
-  var SESSION_KEY = 'gcu_guide_seen_' + uid + '_' + loginSeq;
 
   var helpBtn = document.getElementById('btn-page-help');
   var portalShell = document.querySelector('.portal-shell');
@@ -34,6 +27,13 @@
       return '当前暂无开放接收新申报的批次，已立项项目仍可正常登记实施进度与经费。';
     }
     return '当前主开放批次「' + batchName + '」截止日期为 ' + batchEnd + '，单项资助上限 ' + batchCap + '。';
+  }
+
+  function getNavSafeTop() {
+    var nav = document.getElementById('floating-nav');
+    if (!nav) { return 64; }
+    var rect = nav.getBoundingClientRect();
+    return Math.max(58, Math.round(rect.bottom + 8));
   }
 
   function firstVisible(selectors) {
@@ -58,27 +58,27 @@
           pageLabel: '导师工作台',
           steps: [
             {
-              selector: '.spotlight-stage',
-              title: '导师评审规则与本批节奏',
+              selector: '.workbench-brief',
+              title: '导师评审待办与本批节奏',
               desc: batchRuleText() + ' 待评项目需给出 0–100 分整数评分与具体评语；推荐后进入学院终审，终审前可随时撤回重评。',
-              tryLabel: '↗ 前往评审中心查看',
+              tryLabel: '前往评审中心查看',
               tryHref: '/reviews'
             },
             {
               selector: '.metric-pods',
-              title: '评审待办与均分统计',
-              desc: '实时呈现全校待评审项目数、您累计已评项目数及历史平均给分，点击卡片可快速跳转。'
+              title: '评审统计',
+              desc: '汇总全校待评审项目数、累计已评项目数与平均评分，点击对应摘要项可快速跳转。'
             },
             {
               selector: '.bento-home',
-              title: '待评清单与常用功能直达',
-              desc: '左侧直接点开待评项目查阅立项书附件与预算；右侧提供政策答疑、通知中心与密码管理入口。',
+              title: '待评项目与快捷入口',
+              desc: '左侧直接打开待评项目查阅立项书附件与预算；右侧汇总常用工具与校内人工咨询。',
               fallbackAlign: 'left'
             },
             {
               selector: '#btn-page-help',
-              title: '跨页面自动识别帮助',
-              desc: '切换到任意页面后点击右上角「? 帮助」，系统会自动识别所在页面并给出对应的功能说明。'
+              title: '随时手动打开页面帮助',
+              desc: '系统不会在首次访问时自动打断，切换到任意页面后点击右上角「? 帮助」即可查看本页说明。'
             }
           ]
         };
@@ -89,26 +89,26 @@
           pageLabel: '管理员工作台',
           steps: [
             {
-              selector: '.spotlight-stage',
-              title: '全校大创统筹与审批规则',
-              desc: batchRuleText() + ' 终审不予立项须填写具体拒绝理由并自动通知学生；已立项项目在登记首笔经费或提交结题前可撤回终审。',
-              tryLabel: '↗ 打开数据看板体验',
+              selector: '.workbench-brief',
+              title: '全校待办事项与批次政策',
+              desc: batchRuleText() + ' 终审不予立项须填写具体拒绝理由并通知学生；已立项项目在登记首笔经费或提交结题前可撤回终审。',
+              tryLabel: '打开数据看板',
               tryHref: '/admin/analytics'
             },
             {
               selector: '.metric-pods',
-              title: '学院终审与结题验收待办',
-              desc: '优先置顶导师已推荐的「待立项审批」与学生已提交的「结题待验收」项目数，点击即可筛选处理。'
+              title: '学院终审与结题验收摘要',
+              desc: '这里是待立项审批、结题待验收、项目总数和在册学生数，点击前三项可查看对应项目。'
             },
             {
               selector: '.floating-pill .nav-drop',
-              title: '管理中心聚合菜单',
-              desc: '悬停或点击顶部「管理中心 ▾」，可随时维护申报批次、导入学籍名册 CSV、重置用户密码及配置 AI 接口。'
+              title: '管理中心菜单',
+              desc: '点击或悬停顶部「管理中心 ▾」，可维护申报批次、导入学籍名册 CSV、重置用户密码及配置系统参数。'
             },
             {
               selector: '#btn-page-help',
-              title: '随时唤起页面专属指引',
-              desc: '无论您在数据看板、名册管理还是系统设置页，点击「? 帮助」都会自动识别当前页面并解读功能。'
+              title: '按需唤起页面指引',
+              desc: '在数据看板、名册管理或系统设置等任意页面，点击右上角「? 帮助」都会识别当前页并给出说明。'
             }
           ]
         };
@@ -118,27 +118,27 @@
         pageLabel: '学生工作台',
         steps: [
           {
-            selector: '.spotlight-stage',
-            title: uname + '，本批大创申报要点',
+            selector: '.workbench-brief',
+            title: uname + '，当前待办与申报批次',
             desc: batchRuleText() + ' 申报需满足：简介 ≥50 字（建议 120 字以上）、团队含负责人上限 5 人、附件支持 PDF/DOCX/PNG/JPG（≤10MB）。',
-            tryLabel: '↗ 前往项目申报体验',
+            tryLabel: '前往项目申报',
             tryHref: '/projects/new'
           },
           {
             selector: '.metric-pods',
-            title: '个人项目进展一目了然',
-            desc: '四张指标舱分别统计你负责、参与、待导师评审与已立项的项目，点击任意卡片即可按对应状态筛选。'
+            title: '我的项目数量',
+            desc: '你负责、参与、待评审和已立项的项目数量，点击可查看对应项目。'
           },
           {
             selector: '.bento-home',
-            title: '近期项目与快捷功能矩阵',
-            desc: '左侧直达你正在推进的项目详情页管理队友与经费；右侧汇总项目申报、通知中心、AI 政策答疑与模板下载。',
+            title: '近期项目与常用功能',
+            desc: '左侧直达你正在推进的项目详情页管理队友与经费；右侧汇总模板下载、通知中心、AI 答疑与人工咨询。',
             fallbackAlign: 'left'
           },
           {
             selector: '#btn-page-help',
-            title: '智能识别所在页面的帮助按钮',
-            desc: '进入申报、详情或 AI 答疑等任意页面后，点击右上角「? 帮助」即可自动识别当前页面并引导操作。'
+            title: '手动打开页面帮助',
+            desc: '进入申报、详情或政策答疑等任意页面后，点击右上角「? 帮助」即可查看对应页面的操作说明。'
           }
         ]
       };
@@ -152,8 +152,8 @@
           {
             selector: '.head-actions',
             title: '标准模板下载与示例填充',
-            desc: '可先下载标准 .docx 申报书模板填写；想快速体验申报与体检效果，可点击下方按钮自动填入一组规范示例。',
-            tryLabel: '⚡ 帮我填入示例并自动体检',
+            desc: '可先下载标准 .docx 申报书模板填写；如需快速熟悉表单与体检效果，可点击下方按钮填入一组规范示例。',
+            tryLabel: '填入示例并运行规范体检',
             tryAction: function () {
               var btn = document.getElementById('fill-sample');
               if (btn) { btn.click(); }
@@ -161,14 +161,14 @@
           },
           {
             selector: '#project-form',
-            title: '立项表单与无损撤回机制',
-            desc: '支持先「保存草稿」或直接「提交评审」（附件支持 PDF/DOCX/PNG/JPG，≤10MB）。提交后在导师评审前可随时撤回修改，数据完整保留。'
+            title: '填写与撤回',
+            desc: '支持先「保存草稿」或直接「提交评审」（附件支持 PDF/DOCX/PNG/JPG，≤10MB）。提交后在导师评审前可随时撤回修改，已填内容完整保留。'
           },
           {
             selector: '#precheck-panel',
-            title: 'AI 申报规范体检仪表盘',
-            desc: '从名称字数、简介结构要素、预算上限、团队人数与附件 6 个维度打分诊断，还可调用大模型生成润色建议。',
-            tryLabel: '⚡ 立即运行一次快速体检',
+            title: '规范体检与申报建议面板',
+            desc: '检查名称、简介、类别、预算、团队人数和附件并给出评分；需要时可获取申报建议并复制，建议会标明实际来源。',
+            tryLabel: '立即运行规范体检',
             tryAction: function () {
               var btn = document.getElementById('btn-precheck');
               if (btn) { btn.click(); }
@@ -200,15 +200,15 @@
         steps: [
           {
             selector: '.card--steps',
-            title: '五步全周期流程节点',
+            title: '项目所处阶段',
             desc: statusTip
           },
           {
             selector: '.view-tabs',
-            title: '分段视图丝滑切换',
+            title: '分段视图切换',
             desc: '支持点击或键盘左右方向键按「项目概览」「经费与进度」「评审与记录」聚焦查阅，无需刷新页面。',
             preferDock: 'right',
-            tryLabel: '⚡ 切换查看「经费与进度」',
+            tryLabel: '切换查看「经费与进度」',
             tryAction: function () {
               var tab = document.querySelector('[data-view-tab="execution"]');
               if (tab) { tab.click(); }
@@ -257,9 +257,9 @@
           },
           {
             selector: '.chat-panel',
-            title: '多轮对话与防胡说转人工',
-            desc: '支持连续提问并保留上下文对话流；遇到超出政策范围或涉及个人账号的问题绝不编造，会自动附上教务办人工窗口。',
-            tryLabel: '⚡ 试问一条热门政策问题',
+            title: '多轮对话与转人工指引',
+            desc: '支持连续提问并标明回答依据与来源；超出政策范围或涉及个人账号的问题不作猜测，自动给出校内人工咨询指引。',
+            tryLabel: '试问一条热门政策问题',
             tryAction: function () {
               var starter = document.querySelector('[data-starter]') || document.querySelector('.qa-quick-btn');
               if (starter) { starter.click(); }
@@ -275,18 +275,18 @@
         steps: [
           {
             selector: '.kpi-grid',
-            title: '立项与经费执行核心指标',
-            desc: '实时汇总全校累计申报总数、立项率、结题数以及已立项项目的批准总经费、已用金额与整体执行率。'
+            title: '六项核心指标紧凑摘要',
+            desc: '集中呈现全校申报总数、已立项、已结题、批准总经费、已用经费与剩余经费六项关键数据。'
           },
           {
             selector: '.layout-2col--even',
-            title: '类别与状态可视化分布',
-            desc: '左图按三大项目类别对比申报量，右图按真实占比呈现各状态项目分布，直观掌控全校推进节奏。'
+            title: '类别分布与五阶段管道',
+            desc: '左图按三大项目类别对比申报量，右图按阶段展示全校项目管道分布并支持点击筛选。'
           },
           {
             selector: '.page-hero .btn-primary',
             title: '一键导出统计报表',
-            desc: '点击右上角按钮可导出带 UTF-8 BOM 的 CSV 全量明细表，支持直接用 Excel 打开做进一步院系汇报。'
+            desc: '点击右上角按钮可导出带 UTF-8 BOM 的 CSV 全量明细表，支持直接用 Excel 打开汇报。'
           }
         ]
       };
@@ -322,7 +322,7 @@
           {
             selector: '.layout-2col > section:last-child',
             title: '创建新批次与经费红线',
-            desc: '设定批次起止日期与单项资助上限后，学生提交评审与 AI 体检均会自动按该上限校验预算。'
+            desc: '设定批次起止日期与单项资助上限后，学生提交评审与规范体检均会自动按该上限校验预算。'
           }
         ]
       };
@@ -335,7 +335,7 @@
           {
             selector: '.layout-2col > section:first-child',
             title: '学籍录入与 CSV 批量导入',
-            desc: '学生注册依赖本名册做 12 位学号+姓名实名核验（不直连教务系统）。CSV 自动兼容 UTF-8 与 GBK，已有学号自动更新。'
+            desc: '学生注册依赖本名册做 12 位学号+姓名实名核验。CSV 自动兼容 UTF-8 与 GBK，已有学号自动更新。'
           },
           {
             selector: '.layout-2col > section:last-child',
@@ -365,13 +365,13 @@
         steps: [
           {
             selector: '.mode-options',
-            title: 'AI 三级优雅降级模式',
-            desc: '支持「云端 API → 本机 Ollama → 内置 BM25 政策规则库」自动无缝降级，密钥仅保存在本机数据库中，支持校园内网独立部署协同及本地免外网演示。'
+            title: 'AI 三级降级模式',
+            desc: '支持「云端 API → 本机 Ollama → 内置规则/知识库」自动降级，密钥仅保存在本机数据库中，支持校内离线演示。'
           },
           {
             selector: '.layout-2col > .stack:last-child > section:first-child',
-            title: '教务人工服务窗口全局同步',
-            desc: '更新联系人、电话、邮箱与办公地点后，登录页忘记密码指引、工作台与 AI 转人工卡片将立即同步生效。'
+            title: '教务人工服务窗口配置',
+            desc: '保存核实后的真实联系方式后，登录页忘记密码指引与工作台将实时联动展示；默认未核实占位值仅在演示模式标明「演示示例」，非演示环境自动隐藏。'
           }
         ]
       };
@@ -423,7 +423,7 @@
       .replace(/>/g, '&gt;');
   }
 
-  function showSubtitleAndPulse(text) {
+  function showSubtitle(text) {
     var old = document.getElementById('guide-subtitle');
     if (old) { old.remove(); }
 
@@ -431,27 +431,14 @@
     bar.className = 'guide-subtitle';
     bar.id = 'guide-subtitle';
     bar.setAttribute('role', 'status');
-    bar.innerHTML = '<span class="guide-subtitle-star">✦</span><span>' + esc(text) + '</span>';
+    bar.innerHTML = '<span class="guide-subtitle-star">•</span><span>' + esc(text) + '</span>';
     document.body.appendChild(bar);
 
-    if (helpBtn) {
-      helpBtn.classList.remove('is-pulsing');
-      void helpBtn.offsetWidth;
-      helpBtn.classList.add('is-pulsing');
-      setTimeout(function () { helpBtn.classList.remove('is-pulsing'); }, 3600);
-    }
-
-    setTimeout(function () { bar.classList.add('is-hiding'); }, 3600);
-    setTimeout(function () { if (bar.parentNode) { bar.remove(); } }, 4000);
+    setTimeout(function () { bar.classList.add('is-hiding'); }, 2600);
+    setTimeout(function () { if (bar.parentNode) { bar.remove(); } }, 2900);
   }
 
-  function closeGuide(markSessionSeen) {
-    if (markSessionSeen) {
-      try {
-        localStorage.setItem(SEEN_KEY, '1');
-        sessionStorage.setItem(SESSION_KEY, '1');
-      } catch (e) {}
-    }
+  function closeGuide() {
     state.open = false;
     state.overviewMode = false;
     if (portalShell) {
@@ -469,21 +456,6 @@
       try { state.prevFocus.focus(); } catch (e) {}
     }
     state.prevFocus = null;
-  }
-
-  function handleSkipChoice(choice) {
-    try {
-      localStorage.setItem(SEEN_KEY, '1');
-      sessionStorage.setItem(SESSION_KEY, '1');
-      if (choice === 'never') {
-        localStorage.setItem(NEVER_KEY, '1');
-      } else {
-        localStorage.removeItem(NEVER_KEY);
-      }
-    } catch (e) {}
-
-    closeGuide(true);
-    showSubtitleAndPulse('遇到不明白的功能，可随时点击右上角「? 帮助」自动识别当前页面获取指引');
   }
 
   function positionActiveStep() {
@@ -509,11 +481,11 @@
 
     if (state.backdrop) { state.backdrop.hidden = true; }
     var rect = target.getBoundingClientRect();
-    var pad = 8;
-    var vw = window.innerWidth || 1440;
-    var vh = window.innerHeight || 900;
+    var pad = 6;
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 720;
     var isNavTarget = !!target.closest('#floating-nav');
-    var navSafeTop = isNavTarget ? 4 : 80;
+    var navSafeTop = isNavTarget ? 4 : getNavSafeTop();
 
     var sTop = Math.max(navSafeTop, rect.top - pad);
     var sBottom = Math.min(vh - 8, rect.bottom + pad);
@@ -523,10 +495,7 @@
     var sHeight = Math.max(24, sBottom - sTop);
 
     var baseR = parseFloat(window.getComputedStyle(target).borderTopLeftRadius) || 0;
-    var minHalf = Math.min(rect.width, rect.height) / 2;
-    var spotRadius = (minHalf > 0 && baseR >= minHalf - 2)
-      ? '999px'
-      : ((baseR > 0 ? Math.round(baseR + pad) : 20) + 'px');
+    var spotRadius = (baseR > 0 ? Math.min(12, Math.round(baseR + 2)) : 8) + 'px';
 
     state.spotlight.style.opacity = '1';
     state.spotlight.style.top = sTop + 'px';
@@ -535,11 +504,13 @@
     state.spotlight.style.height = sHeight + 'px';
     state.spotlight.style.borderRadius = spotRadius;
 
-    /* 计算导览卡最佳停靠方位，并自动避让 .metric-pod / .kpi-card 核心数字卡 */
-    var cw = state.card.offsetWidth || 416;
-    var ch = state.card.offsetHeight || 226;
-    var gap = 14;
-    var cardMinTop = isNavTarget ? 16 : 84;
+    var cw = state.card.offsetWidth || 400;
+    var ch = state.card.offsetHeight || 220;
+    var gap = 12;
+    var cardMinTop = isNavTarget ? Math.max(12, Math.round(sBottom + 8)) : navSafeTop;
+    if (isNavTarget && cardMinTop + ch > vh - 12) {
+      cardMinTop = 12;
+    }
 
     function overlapArea(ax, ay, aw, ah, bx, by, bw, bh) {
       var ox = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
@@ -564,23 +535,23 @@
     var hasProtected = protectedBoxes.length > 0;
 
     function clampPos(t, l) {
+      var minT = Math.min(cardMinTop, Math.max(12, vh - ch - 12));
       return {
-        top: Math.round(Math.min(Math.max(cardMinTop, t), Math.max(cardMinTop, vh - ch - 14))),
-        left: Math.round(Math.min(Math.max(14, l), Math.max(14, vw - cw - 14)))
+        top: Math.round(Math.min(Math.max(minT, t), Math.max(minT, vh - ch - 12))),
+        left: Math.round(Math.min(Math.max(12, l), Math.max(12, vw - cw - 12)))
       };
     }
 
     var centerX = Math.round((vw - cw) / 2);
-    var rightX = vw - cw - 16;
+    var rightX = vw - cw - 14;
     var targetCenterX = Math.round(sLeft + (sWidth - cw) / 2);
     var targetCenterY = Math.round(sTop + (sHeight - ch) / 2);
-    var bottomEdgeY = vh - ch - 14;
+    var bottomEdgeY = vh - ch - 12;
     var candidates = [];
 
     if (step.preferDock === 'right') {
       candidates.push(clampPos(targetCenterY, sLeft + sWidth + gap));
     }
-    /* 目标上下左右全组合候选位 */
     candidates.push(clampPos(sTop + sHeight + gap, sLeft));
     candidates.push(clampPos(sTop + sHeight + gap, rightX));
     candidates.push(clampPos(sTop + sHeight + gap, targetCenterX));
@@ -594,32 +565,30 @@
     candidates.push(clampPos(targetCenterY, sLeft - cw - gap));
     candidates.push(clampPos(sTop + sHeight - ch, sLeft - cw - gap));
 
-    /* 基于 protectedBoxes 整体包围盒的无碰撞候选位 */
     if (hasProtected) {
       candidates.push(clampPos(pMaxY + gap, sLeft));
-      candidates.push(clampPos(pMaxY + gap, 16));
+      candidates.push(clampPos(pMaxY + gap, 14));
       candidates.push(clampPos(pMaxY + gap, centerX));
       candidates.push(clampPos(pMaxY + gap, rightX));
       candidates.push(clampPos(pMinY - ch - gap, sLeft));
-      candidates.push(clampPos(pMinY - ch - gap, 16));
+      candidates.push(clampPos(pMinY - ch - gap, 14));
       candidates.push(clampPos(pMinY - ch - gap, centerX));
       candidates.push(clampPos(pMinY - ch - gap, rightX));
       candidates.push(clampPos(sTop, pMinX - cw - gap));
       candidates.push(clampPos(sTop, pMaxX + gap));
     }
 
-    /* 视口底缘与顶部安全区兜底（左/中/右） */
     if (step.fallbackAlign === 'left') {
-      candidates.push(clampPos(bottomEdgeY, Math.max(16, sLeft + 14)));
-      candidates.push(clampPos(bottomEdgeY, 16));
+      candidates.push(clampPos(bottomEdgeY, Math.max(12, sLeft + 10)));
+      candidates.push(clampPos(bottomEdgeY, 12));
       candidates.push(clampPos(bottomEdgeY, centerX));
       candidates.push(clampPos(bottomEdgeY, rightX));
     } else {
       candidates.push(clampPos(bottomEdgeY, rightX));
       candidates.push(clampPos(bottomEdgeY, centerX));
-      candidates.push(clampPos(bottomEdgeY, 16));
+      candidates.push(clampPos(bottomEdgeY, 12));
     }
-    candidates.push(clampPos(cardMinTop, 16));
+    candidates.push(clampPos(cardMinTop, 12));
     candidates.push(clampPos(cardMinTop, centerX));
     candidates.push(clampPos(cardMinTop, rightX));
 
@@ -652,25 +621,25 @@
     if (!target || target.closest('#floating-nav')) { callback(); return; }
 
     var rect = target.getBoundingClientRect();
-    var vw = window.innerWidth || 1440;
-    var vh = window.innerHeight || 900;
-    var cw = (state.card && state.card.offsetWidth) || 416;
-    var ch = (state.card && state.card.offsetHeight) || 230;
-    var navSafe = 84;
-    var pad = 8;
-    var gap = 14;
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 720;
+    var cw = (state.card && state.card.offsetWidth) || 400;
+    var ch = (state.card && state.card.offsetHeight) || 220;
+    var navSafe = getNavSafeTop();
+    var pad = 6;
+    var gap = 12;
     var curScroll = window.pageYOffset || document.documentElement.scrollTop || 0;
 
-    var canSide = ((vw - (rect.right + pad)) >= cw + gap + 14)
-      || ((rect.left - pad) >= cw + gap + 14);
+    var canSide = ((vw - (rect.right + pad)) >= cw + gap + 12)
+      || ((rect.left - pad) >= cw + gap + 12);
     var delta = 0;
 
-    if (rect.height > vh - navSafe - 36) {
-      if (rect.top < navSafe - 4 || rect.top > navSafe + 36) {
+    if (rect.height > vh - navSafe - 32) {
+      if (rect.top < navSafe - 4 || rect.top > navSafe + 32) {
         delta = rect.top - navSafe;
       }
     } else if (!canSide) {
-      var needBottom = ch + gap + 20;
+      var needBottom = ch + gap + 18;
       var effectiveBottom = rect.bottom + pad;
       document.querySelectorAll('.metric-pod, .kpi-card').forEach(function (el) {
         if (el === target || target.contains(el)) { return; }
@@ -686,17 +655,14 @@
         var maxUp = Math.max(0, (rect.top - pad) - navSafe);
         delta = Math.min(wantUp, maxUp);
       }
-    } else if (rect.top - pad < navSafe || rect.bottom + pad > vh - 28) {
+    } else if (rect.top - pad < navSafe || rect.bottom + pad > vh - 24) {
       var idealTop = Math.max(navSafe + pad, Math.round((vh + navSafe - rect.height) / 2));
       delta = rect.top - idealTop;
     }
 
     var targetScroll = Math.max(0, Math.round(curScroll + delta));
     if (Math.abs(targetScroll - curScroll) > 4) {
-      var prevBehavior = document.documentElement.style.scrollBehavior;
-      document.documentElement.style.scrollBehavior = 'auto';
       window.scrollTo(0, targetScroll);
-      document.documentElement.style.scrollBehavior = prevBehavior;
     }
     callback();
   }
@@ -708,17 +674,17 @@
     var step = steps[state.index];
 
     var html = '<div class="guide-top">'
-      + '<span class="guide-page-pill">✦ 已识别：' + esc(state.spec.pageLabel) + '</span>'
+      + '<span class="guide-page-pill">当前页面：' + esc(state.spec.pageLabel) + '</span>'
       + '<div class="guide-top-right">'
       + '<button type="button" class="guide-mode-switch" data-guide-act="toggle-mode">'
-      + (state.overviewMode ? '分步聚光灯' : '本页速览')
+      + (state.overviewMode ? '分步指引' : '本页速览')
       + '</button>'
       + '<button type="button" class="guide-close-x" data-guide-act="close" aria-label="关闭帮助">×</button>'
       + '</div></div>';
 
     if (state.overviewMode) {
       html += '<h3 class="guide-title">' + esc(state.spec.pageLabel) + ' · 功能速览</h3>'
-        + '<p class="guide-desc">点击任意条目可直接聚光灯定位到对应功能区域：</p>'
+        + '<p class="guide-desc">点击任意条目可直接定位到对应功能区域：</p>'
         + '<div class="guide-overview-list">';
       steps.forEach(function (s, idx) {
         html += '<div class="guide-overview-item" data-guide-jump="' + idx + '">'
@@ -752,7 +718,7 @@
 
     html += '<div class="guide-foot">'
       + '<div class="guide-skip-actions">'
-      + '<button type="button" class="guide-skip-trigger" data-skip-mode="never" title="跳过后不再自动弹出，可随时点击右上角「? 帮助」重开">跳过引导</button>'
+      + '<button type="button" class="guide-skip-trigger" data-guide-act="close">关闭引导</button>'
       + '</div>'
       + '<div class="guide-nav-btns">';
     if (!state.overviewMode && state.index > 0) {
@@ -763,7 +729,7 @@
     } else if (state.index < total - 1) {
       html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="next">下一步 →</button>';
     } else {
-      html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">完成体验</button>';
+      html += '<button type="button" class="btn btn-sm btn-primary" data-guide-act="done">完成</button>';
     }
     html += '</div></div>';
 
@@ -780,21 +746,15 @@
       return;
     }
 
-    var skipChoice = e.target.closest('[data-skip-mode]');
-    if (skipChoice) {
-      handleSkipChoice(skipChoice.dataset.skipMode);
-      return;
-    }
-
     var actEl = e.target.closest('[data-guide-act]');
     if (!actEl) { return; }
     var act = actEl.dataset.guideAct;
 
     if (act === 'close') {
-      closeGuide(true);
+      closeGuide();
     } else if (act === 'done') {
-      closeGuide(true);
-      showSubtitleAndPulse('已完成当前页面指引，切换页面后点击右上角「? 帮助」可查看该页专属介绍');
+      closeGuide();
+      showSubtitle('如需再次查看指引，可随时点击顶栏「? 帮助」按钮');
     } else if (act === 'toggle-mode') {
       state.overviewMode = !state.overviewMode;
       renderCard();
@@ -802,11 +762,6 @@
       if (state.index > 0) { state.index--; renderCard(); }
     } else if (act === 'next') {
       if (state.index < state.spec.steps.length - 1) { state.index++; renderCard(); }
-    } else if (act === 'try-link') {
-      try {
-        localStorage.setItem(SEEN_KEY, '1');
-        sessionStorage.setItem(SESSION_KEY, '1');
-      } catch (err) {}
     } else if (act === 'try-fn') {
       var step = state.spec.steps[state.index];
       if (step && typeof step.tryAction === 'function') {
@@ -820,7 +775,7 @@
   function onKeyDown(e) {
     if (!state.open) { return; }
     if (e.key === 'Escape') {
-      closeGuide(true);
+      closeGuide();
     } else if (e.key === 'ArrowRight' && !state.overviewMode) {
       if (state.index < state.spec.steps.length - 1) { state.index++; renderCard(); }
     } else if (e.key === 'ArrowLeft' && !state.overviewMode) {
@@ -829,7 +784,9 @@
   }
 
   function openGuide(startOverview) {
-    if (state.open) { closeGuide(false); }
+    if (state.open) { closeGuide(); }
+    var oldSub = document.getElementById('guide-subtitle');
+    if (oldSub) { oldSub.remove(); }
     state.prevFocus = document.activeElement;
     state.spec = getPageGuide();
     state.index = 0;
@@ -856,7 +813,7 @@
     backdrop.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
-      closeGuide(true);
+      closeGuide();
     });
 
     var spotlight = document.createElement('div');
@@ -892,24 +849,5 @@
     helpBtn.addEventListener('click', function () {
       openGuide(false);
     });
-  }
-
-  /* -------------------------------------------- 新号 / 新登录会话自动引导 -- */
-
-  if (endpoint === 'index') {
-    var mutedForever = false;
-    var seenBefore = false;
-    var seenThisLogin = false;
-    try {
-      mutedForever = localStorage.getItem(NEVER_KEY) === '1';
-      seenBefore = localStorage.getItem(SEEN_KEY) === '1';
-      seenThisLogin = sessionStorage.getItem(SESSION_KEY) === '1';
-    } catch (e) {}
-
-    if (!mutedForever && !seenBefore && !seenThisLogin) {
-      setTimeout(function () {
-        if (!state.open) { openGuide(false); }
-      }, 420);
-    }
   }
 })();

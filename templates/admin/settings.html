@@ -101,25 +101,26 @@
     <div class="stack">
       <section class="card">
         <h2 class="card-title">教务人工服务窗口</h2>
+        <p class="muted small" style="margin-bottom:8px;">默认示例联系方式仅在演示模式下标注「演示示例」展示，非演示环境自动隐藏；替换为核实后的真实联系方式后，将在登录页忘记密码指引与工作台实时联动展示。</p>
         <label class="field">
-          <span class="field-label">联系人 / 窗口名称</span>
+          <span class="field-label">受理单位 / 窗口名称</span>
           <input class="input" type="text" name="human_contact_name"
-                 value="{{ settings.human_contact_name }}" placeholder="创新创业学院教务办（王老师）">
+                 value="{{ settings.human_contact_name }}" placeholder="请输入核实后的受理单位或窗口名称">
         </label>
         <label class="field">
-          <span class="field-label">联系电话</span>
+          <span class="field-label">办公电话 <em>仅填已核实号码</em></span>
           <input class="input" type="text" name="human_contact_phone"
-                 value="{{ settings.human_contact_phone }}" placeholder="020-88886666">
+                 value="{{ settings.human_contact_phone }}" placeholder="请输入已核实的办公电话">
         </label>
         <label class="field">
-          <span class="field-label">电子邮箱</span>
+          <span class="field-label">官方邮箱 <em>仅填已核实邮箱</em></span>
           <input class="input" type="text" name="human_contact_email"
-                 value="{{ settings.human_contact_email }}" placeholder="dachuang@gcu.edu.cn">
+                 value="{{ settings.human_contact_email }}" placeholder="请输入已核实的官方邮箱">
         </label>
         <label class="field">
-          <span class="field-label">办公地点与时间</span>
+          <span class="field-label">办公地点与接待时间</span>
           <input class="input" type="text" name="human_contact_office"
-                 value="{{ settings.human_contact_office }}" placeholder="行政楼 305 室（工作日 9:00-17:00）">
+                 value="{{ settings.human_contact_office }}" placeholder="请输入核实后的办公地点与接待时间">
         </label>
       </section>
 
