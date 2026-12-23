@@ -17,7 +17,7 @@
 | 数据 | SQLite 3（`sqlite3` 标准库，11 张表 14 个索引，关键写流程通过 `BEGIN IMMEDIATE` 写锁串行化） |
 | 附件 | 仅 Python 标准库离线生成中文演示 PDF（`demo_pdf.py` + `SEED_PROJECTS` 单一数据源；旧预置文件经 SHA-256 严格签名匹配后先备份 `.bak` 再原子升级，绝不覆盖用户上传/替换文件） |
 | 安全 | Werkzeug `scrypt` 加盐哈希 + 角色/数据级权限隔离 + `DACHUANG_DEMO` 演示模式开关 |
-| 测试 | `pytest 9.2.0`：原验收测试套件 21 项（`tests/test_acceptance.py`，`TC-01` ~ `TC-21`，亦为当前 Git 最新提交 `bc3c537` 所含测试范围）；本地加固版全量回归套件 6 个文件共 75 项（全部使用独立临时库运行：仅在本地加固版源码目录 `dachuang_system/` 且不带外层启动器时通过过滤命令可跑 69 项，含外层 `一键启动系统.bat` 的整套源码在 Windows 下可跑通全部 75 项；注：`软件工程.zip` 仅含课程文档材料，不含源码与启动器） |
+| 测试 | `pytest 9.2.0`：原验收测试套件 21 项（`tests/test_acceptance.py`，`TC-01` ~ `TC-21`）；全量回归套件 6 个文件共 75 项（全部使用独立临时库运行：仅克隆仓库、不带外层启动器时通过过滤命令可跑 69 项，含外层 `一键启动系统.bat` 的整套源码在 Windows 下可跑通全部 75 项；注：`软件工程.zip` 仅含课程文档材料，不含源码与启动器） |
 | AI | 在线 OpenAI 兼容接口（6s 超时）→ 本地/内网 Ollama（探测挂起约 2s 快速回落，生成阶段无响应 13s 超时，剥离 `<think>`）→ 内置知识库 / 内置表单规则（19 条 4 分类 FAQ，BM25+CharBigram 混合检索与 τ=2.8 前置门控，仅用 `urllib`/`math` 标准库，绝不将规则结果伪装成模型输出） |
 | 前端 | 原生 HTML / CSS / JavaScript + 内联 SVG（零外部 CDN/字体引用，满足 WCAG 2.1 AA 对比度与无障碍标准，电脑端高校教务稳重风格，白顶栏深紫 `#6B2190` 标识，弱化文本 `--muted-2: #596273`） |
 | 部署 | 支持本地/校园内网直启与标准 WSGI / Vercel Serverless（`wsgi.py` + `pyproject.toml`） |
@@ -35,7 +35,7 @@
 
 > **仓库与交付包边界说明**：
 > - Git 仓库根目录为 `dachuang_system/`（直接包含 `app.py`、`requirements.txt` 等源码）；外层 `一键启动系统.bat` 位于整套源码外层根目录，**不在** Git 仓库内。
-> - 当前 Git 最新提交 `bc3c537` 尚未包含本轮本地未提交的答辩加固改动，仅含原验收测试 21 项（`tests/test_acceptance.py`）；全量 75 项（及过滤后 69 项）属于当前本地加固版源码目录的测试范围。
+> - 仓库已包含全部 6 个测试文件共 75 项；其中 6 项启动器测试依赖外层 `一键启动系统.bat`，仅克隆仓库时请用过滤命令运行其余 69 项。
 > - 课程提交压缩包 `软件工程.zip` **仅包含文档材料**（不含源码与 `一键启动系统.bat`）。
 
 ### 场景 A：仅克隆 Git 仓库或仅在本地源码目录（`dachuang_system/`，不带外层启动器）
@@ -80,19 +80,18 @@ python app.py
 
 所有测试均在独立临时 SQLite 数据库与临时上传目录运行，不会污染真实 `data/dachuang.db` 与 `uploads/`，也不触碰 5000 端口。
 
-| 测试文件 | 用例数 | 覆盖范围 | 本地加固版 `dachuang_system/`（不带外层启动器） | 整套源码（含外层 `一键启动系统.bat`） |
+| 测试文件 | 用例数 | 覆盖范围 | 仅克隆仓库 `dachuang_system/`（不带外层启动器） | 整套源码（含外层 `一键启动系统.bat`） |
 | -------- | ------ | -------- | ----------------------------------------------- | ------------------------------------- |
-| `tests/test_acceptance.py` | 21 | 原验收测试套件（`TC-01` ~ `TC-21`，1:1 对应阶段① 21 条验收标准；亦为 Git 最新提交 `bc3c537` 所含测试） | 是（21/21） | 是（21/21） |
+| `tests/test_acceptance.py` | 21 | 原验收测试套件（`TC-01` ~ `TC-21`，1:1 对应阶段① 21 条验收标准） | 是（21/21） | 是（21/21） |
 | `tests/test_ai_resilience.py` | 8 | 三级降级、探测约 2s 快速回落、生成超时/空回复、来源诚实标注与答疑/体检回归 | 是（8/8） | 是（8/8） |
 | `tests/test_defense_flow.py` | 5 | 跨角色答辩全闭环、旧版重复邀请、工作台跳转、编辑预算上限与建议仅复制回归 | 是（5/5） | 是（5/5） |
 | `tests/test_project_regressions.py` | 15 | 组队权限与 5 人上限、拒绝释放名额、归档竞态锁、注册自动回填与附件事务回滚 | 是（15/15） | 是（15/15） |
 | `tests/test_workflow_guards.py` | 11 | 空拒绝理由 400、超支精确差额拦截、写事务回滚、结题受限写 400 / 合法验收 302 / 归档重复验收 400 与 100 并发压测 | 是（11/11） | 是（11/11） |
 | `tests/test_demo_startup.py` | 15 | 9 项中文演示 PDF 生成/渲染/安全升级测试 + **6 项启动器专项测试**（依赖外层 `一键启动系统.bat`） | 仅 9 项 PDF 用例 | 是（15/15） |
-| **合计** | **75** | **原验收 21 项 + 54 项本地加固扩展专项回归** | **69 项（6 项被排除）** | **75 项（Windows）** |
+| **合计** | **75** | **原验收 21 项 + 54 项扩展专项回归** | **69 项（6 项被排除）** | **75 项（Windows）** |
 
-- **三层测试范围说明（请勿混淆）**：
-  1. **当前 Git 最新提交 `bc3c537`（仅克隆远端仓库、不含本地未提交加固改动）**：仅包含原验收套件 **21 项**（`python -m pytest -v tests/test_acceptance.py`），**不应预期远端克隆版已有 69 项**。
-  2. **当前本地加固版源码目录（`dachuang_system/`，不带外层 `一键启动系统.bat`）**：
+- **两种运行范围**：
+  1. **仅克隆 Git 仓库（`dachuang_system/`，不带外层 `一键启动系统.bat`）**：
      ```bash
      # 运行原 21 项验收测试
      python -m pytest -v tests/test_acceptance.py
@@ -101,7 +100,7 @@ python app.py
      python -m pytest -v -k "not test_bat_ and not launcher"
      ```
      > 注：切勿简写为 `-k "not bat"`（会误排除含 `batch` 字样的 2 个用例导致仅跑 67 项）；`tests/test_demo_startup.py` 中涉及外层 `一键启动系统.bat` 的 6 项用例（`test_requirements_are_exactly_pinned_and_launcher_does_not_require_pytest` 在 Windows 下的启动器校验 + 5 项 `test_bat_*`）依赖外层目录的 `一键启动系统.bat`。
-  3. **整套源码（含外层 `一键启动系统.bat`，Windows）**：
+  2. **整套源码（含外层 `一键启动系统.bat`，Windows）**：
      ```bash
      # 在 dachuang_system 目录运行全量 75 项测试（实测 75 passed）
      python -m pytest -v
@@ -144,7 +143,7 @@ python app.py
 ## 目录结构
 
 ```text
-dachuang_system/                # Git 仓库根目录（21 次正式提交 + 最新答辩加固回归改动）
+dachuang_system/                # Git 仓库根目录
 ├── app.py                      # 应用工厂：蓝图装配、上下文注入（DACHUANG_DEMO / 批次）、工作台与错误页
 ├── auth.py                     # 认证与权限：名册实名核验注册、预置成员自动绑定、改密、批量重置、CSV 导入
 ├── projects.py                 # 项目域：批次管理、OOXML 模板、申报/编辑/撤回、列表排序分页、组队与 EVPM 健康度
